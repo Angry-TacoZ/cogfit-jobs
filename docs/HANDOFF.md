@@ -1,6 +1,6 @@
 # CogFit Jobs handoff
 
-Last verified: 2026-11-25 (PR #43 local verification; earlier workstream entries retain their recorded dates)
+Last verified: 2026-12-04 (live App Check, evaluator, and report save; earlier workstream entries retain their recorded dates)
 
 ## Goal
 
@@ -37,12 +37,16 @@ The release build now requires a nonblank site key and rejects the CI placeholde
 
 Local verification passed for lint, 71 tests, the registered-key release build, the sample browser smoke, the Firestore REST emulator smoke, both audit gates at their configured thresholds, and public secret scans. The Firebase CLI's Hosting lifecycle was exercised locally against the repo's hooks. A rejected placeholder stopped the build before scanning. An intentionally flagged fixture copied into `dist/` correctly stopped predeploy at the scan. With the fixture removed, the hooks rebuilt and scanned a clean bundle containing the registered public key. No production model calls or deployment were made in this pass.
 
+The [production incident report](evaluations/live-evaluator-incident-2026-12-04.md) records the Hosting release, the separate Gemini token-cap failure, the evaluator-only fix, and the signed-in QA results.
+
 ### After an authorized Hosting deployment
 
-- [ ] Record the release ID, verified Git revision, and artifact identifier. Confirm Hosting serves the verified bundle.
-- [ ] In a clean session, sign in with the ordinary QA account and verify that reCAPTCHA Enterprise exchanges for an App Check token and a protected callable accepts it. Record status only and keep tokens out of evidence.
+- [x] Record the release ID, verified Git revision, and artifact identifier. All seven live files matched the verified bundle.
+- [x] Verify that a protected callable accepts Auth and App Check from an ordinary signed-in QA account. Production logged both as valid.
+- [ ] Verify sign-in and App Check in a fresh session without previous browser data.
 - [ ] Generate a new live profile from labeled QA evidence. Confirm the UI uses live generation and reports a successful cloud save.
-- [ ] Submit a distinguishable custom job ad with a known mismatch. Confirm live evaluation produces a new report and flags the mismatch. Save feedback.
+- [x] Submit a distinguishable custom job ad with a known mismatch. Live evaluation flagged mandatory travel against the QA profile and the cloud save callable returned HTTP 200.
+- [ ] Submit report feedback and verify its cloud persistence.
 - [ ] In a fresh browser session with no prior local data, sign in again and confirm the same profile, report, and feedback are retrieved from the account. Reload and confirm the same results remain available.
 
 ## Decisions
