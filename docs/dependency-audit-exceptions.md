@@ -1,5 +1,13 @@
 # Dependency audit status
 
+## Audit snapshot on 2026-12-05
+
+The December advisory updates affected `cross-spawn`, `websocket-driver`, `ws`, and the root tooling copy of `tar`. The root and Functions lockfiles now resolve `cross-spawn` 7.1.2, `websocket-driver` 0.8.3, and `ws` 8.23.1. Existing parent dependency ranges accept those versions.
+
+The root manifest overrides `tar` to 8.0.2 because Firebase Tools and optional `node-gyp` still request 7.x, and the reported ranges require fixes from the 8.x line. This override applies to root development tooling. A local test created an archive through Firebase Tools and extracted the fixture successfully. Revisit the override when both parents accept a patched version through their dependency ranges.
+
+Both CI audit commands passed with zero high or critical findings. The root audit reported 19 moderate entries and the Functions audit reported five. These results cover the updated lockfiles and do not describe any deployed runtime.
+
 ## Audit snapshot on 2026-11-12
 
 Against the main-branch lockfiles, `npm audit --package-lock-only` reported 20 moderate package findings in the root dependency tree and no high or critical findings. The Functions lockfile reported one low and one moderate package finding, with no high or critical findings. Counts can include packages affected through dependency chains and can change as advisories or lockfiles change. Run the audits again for current results.
