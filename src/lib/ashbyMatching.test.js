@@ -304,6 +304,30 @@ describe('deterministic Ashby matcher', () => {
         'Ambigu'
       )
     ).toBe(true);
+    expect(
+      matchJobs({ autonomy_needs: "Autonomy isn't wanted here. Routine tasks suit me best." }, [autonomyJob])
+    ).toEqual([]);
+    expect(
+      matchJobs({ autonomy_needs: 'Autonomy is never wanted here. Routine tasks suit me best.' }, [autonomyJob])
+    ).toEqual([]);
+    expect(
+      matchJobs(
+        { preferred_problem_structure: "Ambiguity isn't wanted here; prefers clear goals and defined process" },
+        [ambiguityJob]
+      ).some((suggestion) => suggestion.reasons.some((reason) => reason.includes('Ambiguous problem signals')))
+    ).toBe(false);
+    expect(
+      matchJobs(
+        { autonomy_needs: 'Autonomy in most cross-functional product engineering teams is not wanted. Routine tasks suit me best.' },
+        [autonomyJob]
+      )
+    ).toEqual([]);
+    expect(
+      reasonIncludes(
+        matchJobs({ autonomy_needs: 'Autonomy matters and micromanagement is not wanted.' }, [autonomyJob]),
+        'Ownership'
+      )
+    ).toBe(true);
   });
 
   it('reads post-keyword negations without stem or clause-mate traps', () => {

@@ -108,11 +108,21 @@ function hasNegatedMention(text, keywordSource) {
   for (const match of source.matchAll(negationPattern)) {
     if (keyword.test(match[0])) return true;
   }
-  const postNegation = new RegExp(
-    `\\b(?:${keywordSource})\\w*[^.,;]{0,40}\\b(?:not wanted|not for me)\\b`,
-    'i'
-  );
-  return postNegation.test(source);
+  const keywordWithStem = new RegExp(`\\b(?:${keywordSource})\\w*`, 'gi');
+  const copulaNegation = /\b(?:is\s+not|isn't|is\s+never)\s+(?:wanted|for\s+me)\b/i;
+  for (const clause of source.split(/[.;]/)) {
+    const negMatch = clause.match(copulaNegation);
+    if (!negMatch) continue;
+    const before = clause.slice(0, negMatch.index);
+    const kwMatches = [...before.matchAll(keywordWithStem)];
+    if (!kwMatches.length) continue;
+    const last = kwMatches[kwMatches.length - 1];
+    const intervening = before.slice(last.index + last[0].length);
+    if (/\bmicromanag|supervis|step-by-step|detailed instructions/i.test(intervening)) continue;
+    if (/\band\b/i.test(intervening)) continue;
+    return true;
+  }
+  return false;
 }
 
 function deriveProfileSignals(profile) {
