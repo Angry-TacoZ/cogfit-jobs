@@ -23,6 +23,7 @@ Rules:
 - Do not create fake employer claims.
 - Make all assumptions visible in the output.
 - Do not reintroduce browser-side or deterministic mock job scoring as the main product path.
+- Keep [DESIGN.md](DESIGN.md) current when structure changes: a page or function is added or removed, data moves, or a boundary changes. Day-to-day status belongs in `docs/HANDOFF.md`, not in DESIGN.md.
 
 Before public deployment:
 - Build the app.

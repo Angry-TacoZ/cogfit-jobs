@@ -6,7 +6,7 @@ Live profile generation and job evaluation run through Firebase callable Cloud F
 
 ## Project status
 
-The application is a prototype. Consult the current source, configuration, tests, GitHub pull requests, and [verification workflow](.github/workflows/verify.yml) for its current state. The [dependency audit notes](docs/dependency-audit-exceptions.md) record dated reviews; rerun the audits to check current advisories.
+The application is a prototype. Consult the current source, configuration, tests, GitHub pull requests, and [verification workflow](.github/workflows/verify.yml) for its current state. The [dependency audit notes](docs/dependency-audit-exceptions.md) record dated reviews; rerun the audits to check current advisories. See [DESIGN.md](DESIGN.md) for how the system is structured and why.
 
 ## Svelte migration experiment
 
