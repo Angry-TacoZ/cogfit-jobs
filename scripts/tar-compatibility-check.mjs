@@ -122,7 +122,7 @@ for (const mode of ['local file', 'download stream']) {
       nodeGypBin = require.resolve('node-gyp/bin/node-gyp.js');
     } catch {
       assert.fail(
-        'node-gyp is not installed in this tree. It arrives via the optional re2 chain (firebase-tools -> superstatic -> re2 -> node-gyp). Run a full install (CI uses Node 22 and 24) and rerun; if the install looks corrupt, reinstall dependencies.'
+        'node-gyp is not installed in this tree. It arrives via the optional re2 chain (firebase-tools -> superstatic -> re2 -> node-gyp). Run a full install on a Node patch satisfying ^22.22.2 || ^24.15.0 || >=26.0.0 (CI uses current Node 22 and 24) and rerun; if the install looks corrupt, reinstall dependencies.'
       );
     }
     const args = [
