@@ -189,6 +189,50 @@ describe('relabelEvaluation', () => {
     expect(evaluation.company).toBe('Railbookers');
   });
 
+  it('does not preserve a bare label or tagline as a plausible title', () => {
+    const labelCases = [
+      {
+        stored: { jobTitle: 'Job Title', company: 'Quantiphi' },
+        description: 'Job Title\nStaff Internal Auditor\nQuantiphi\nAudit records.'
+      },
+      {
+        stored: { jobTitle: 'Join Our Team', company: 'Quantiphi' },
+        description: 'Join Our Team\nStaff Internal Auditor\nQuantiphi\nAudit records.'
+      }
+    ];
+
+    for (const { stored, description } of labelCases) {
+      const evaluation = relabelEvaluation(stored, { description });
+
+      expect(evaluation.jobTitle, stored.jobTitle).toBe('Staff Internal Auditor');
+      expect(evaluation.company, stored.jobTitle).toBe('Quantiphi');
+    }
+  });
+
+  it('preserves low-scoring plausible manual titles that equal the first line', () => {
+    const manualTitles = ['Building Services Night Supervisor', 'gardener'];
+
+    for (const jobTitle of manualTitles) {
+      const evaluation = relabelEvaluation(
+        { jobTitle, company: 'Acme Corp' },
+        { description: `${jobTitle}\nAcme Corp\nSenior Engineer\nOtherCo\nBuild platforms.` }
+      );
+
+      expect(evaluation.jobTitle, jobTitle).toBe(jobTitle);
+      expect(evaluation.company, jobTitle).toBe('Acme Corp');
+    }
+  });
+
+  it('does not fill the company with the stored title itself', () => {
+    const evaluation = relabelEvaluation(
+      { jobTitle: 'Senior Engineer', company: 'Unknown company' },
+      { description: 'Senior Engineer\nTitle: Platform Engineer\nBuild platforms.' }
+    );
+
+    expect(evaluation.jobTitle).toBe('Senior Engineer');
+    expect(evaluation.company).toBe('Unknown company');
+  });
+
   it('fills a company written as a lowercase unknown variant', () => {
     const evaluation = relabelEvaluation(
       { jobTitle: 'My Custom Title', company: 'unknown company' },

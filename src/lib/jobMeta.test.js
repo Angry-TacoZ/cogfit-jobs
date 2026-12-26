@@ -387,6 +387,49 @@ describe('inferJobMeta', () => {
     });
   });
 
+  it('does not let a lowercase keyword prose line steal a plain title on a tie', () => {
+    const text = 'Gardener\nAcme Corp\ndrive sales growth for the branch team daily';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Gardener',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('does not let a late keyword bullet override an early title', () => {
+    const text = [
+      'Teller',
+      'Acme Corp',
+      'Job details',
+      'Share this job',
+      'Posted 2 days ago',
+      'Remote - United States',
+      'Apply now',
+      'Search jobs',
+      'Careers',
+      'Home',
+      'Menu',
+      'Filter',
+      'Full-time',
+      'Grow your career - Brightpath',
+      'Experience with data pipelines and SQL dashboards for everyone'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Teller',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('does not read a place opener as the company', () => {
+    const text = 'Austin Texas is home to great audits.\nInternal Auditor\nAudit records.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Unknown company'
+    });
+  });
+
   it('prefers a short non-keyword title over a keyword-rich bullet', () => {
     const text = [
       'UX Researcher',

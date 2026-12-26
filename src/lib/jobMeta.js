@@ -292,6 +292,7 @@ function findFallbackTitle(lines) {
     const winsTie =
       best &&
       score === best.score &&
+      /^[A-Z]/.test(candidate) &&
       TITLE_KEYWORDS.test(candidate) &&
       !TITLE_KEYWORDS.test(best.title);
     if (!best || score > best.score || winsTie) {
@@ -315,20 +316,20 @@ function findCompanyBeforeTitle(lines, titleIndex) {
 function findOpenerCompany(lines) {
   for (const line of lines.slice(0, 5)) {
     if (/^about\b/i.test(line)) {
-      const atMatch = line.match(/\bat\s+([A-Z][A-Za-z0-9.'-]*(?:\s+(?:[A-Z]|\d)[A-Za-z0-9.'-]*){0,3})/);
+      const atMatch = line.match(/\bat\s+([A-Z][A-Za-z0-9.'-]*(?:\s+(?:[A-Z]|\d)[A-Za-z0-9.'-]*){0,4})/);
       if (atMatch) {
         const candidate = cleanValue(atMatch[1]);
         if (candidate && isCompanyCandidate(candidate)) return candidate;
       }
     }
     const subjectMatch = line.match(
-      /^([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,2})\s+(?:is|was|has|offers|provides)\b/
+      /^([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,2})\s+is\s+(?:dedicated|hiring|looking|committed|proud|excited|seeking)\b/
     );
     if (subjectMatch) {
       const candidate = cleanValue(subjectMatch[1]);
       if (
         candidate &&
-        !/^(our|the|this|that|we)\b/i.test(candidate) &&
+        !/^(about|our|the|this|that|we)\b/i.test(candidate) &&
         isCompanyCandidate(candidate)
       ) {
         return candidate;
@@ -359,7 +360,17 @@ export function inferJobMeta(text) {
   const labeledCompany = findLabeled(headLines, COMPANY_LABEL, isLabeledCompanyValue);
   const splitTitle = findSplitTitle(firstLines);
   const hiringTitle = findHiringTitle(firstLines);
-  const fallbackTitle = findFallbackTitle(lines.slice(0, 20));
+  const earlyFallbackTitle = findFallbackTitle(firstLines);
+  const lateFallbackRaw = findFallbackTitle(lines.slice(10, 20));
+  const lateFallbackTitle = lateFallbackRaw
+    ? { ...lateFallbackRaw, index: lateFallbackRaw.index + 10 }
+    : null;
+  const fallbackTitle =
+    !earlyFallbackTitle
+      ? lateFallbackTitle
+      : lateFallbackTitle && lateFallbackTitle.score > earlyFallbackTitle.score + 2
+        ? lateFallbackTitle
+        : earlyFallbackTitle;
 
   const titleSource = labeledTitle || splitTitle || hiringTitle || fallbackTitle;
   const title = titleSource?.value || titleSource?.title || '';
