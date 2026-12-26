@@ -306,6 +306,54 @@ describe('deterministic Ashby matcher', () => {
     ).toBe(true);
   });
 
+  it('reads post-keyword negations without stem or clause-mate traps', () => {
+    const autonomyJob = makeJob({
+      description: 'You will own end-to-end outcomes with full autonomy and independent decision rights. '.repeat(2)
+    });
+    const ambiguityJob = makeJob({
+      description: 'Ambiguous problems with open-ended undefined scope. '.repeat(3)
+    });
+    const reasonIncludes = (suggestions, text) =>
+      suggestions.some((suggestion) => suggestion.reasons.some((reason) => reason.includes(text)));
+
+    expect(
+      matchJobs({ autonomy_needs: 'Autonomy is not wanted here. Routine tasks suit me best.' }, [autonomyJob])
+    ).toEqual([]);
+    expect(
+      matchJobs(
+        { preferred_problem_structure: 'Ambiguity is not for me; prefers clear goals and defined process' },
+        [ambiguityJob]
+      ).some((suggestion) => suggestion.reasons.some((reason) => reason.includes('Ambiguous problem signals')))
+    ).toBe(false);
+    expect(
+      reasonIncludes(
+        matchJobs({ autonomy_needs: 'Ownership is not micromanaged here; thrives on autonomy' }, [autonomyJob]),
+        'Ownership'
+      )
+    ).toBe(true);
+    expect(
+      reasonIncludes(
+        matchJobs({ autonomy_needs: 'Promotes ownership and avoids micromanagement' }, [autonomyJob]),
+        'Ownership'
+      )
+    ).toBe(true);
+  });
+
+  it('credits short resume tools by word boundary', () => {
+    const shortToolProfile = {
+      autonomy_needs: 'Needs ownership and autonomy.',
+      tools_and_skills: ['SQL', 'Go', 'Java', 'C++']
+    };
+    const shortToolJob = makeJob({
+      description: 'You will own end-to-end outcomes. SQL, Go, Java and C++ daily work with the team on internal tools. We are a distributed team focused on reliable delivery. '.repeat(2)
+    });
+
+    const suggestions = matchJobs(shortToolProfile, [shortToolJob]);
+
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0].resumePoints).toBe(4);
+  });
+
   it('ranks by workstyle points before resume tiebreaker points', () => {
     const ambiguityProfile = {
       ...profile,

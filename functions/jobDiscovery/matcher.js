@@ -109,7 +109,7 @@ function hasNegatedMention(text, keywordSource) {
     if (keyword.test(match[0])) return true;
   }
   const postNegation = new RegExp(
-    `\\b(?:${keywordSource})\\b[^.,;]{0,40}\\b(?:is not|isn't|not wanted|not for me|avoid\\w*)\\b`,
+    `\\b(?:${keywordSource})\\w*[^.,;]{0,40}\\b(?:not wanted|not for me)\\b`,
     'i'
   );
   return postNegation.test(source);
@@ -185,13 +185,15 @@ function wordTokens(text) {
 function phraseMatchesJob(phrase, jobText, { requireAllTokens = false } = {}) {
   const normalizedPhrase = String(phrase || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!normalizedPhrase) return false;
-  const tokens = significantTokens(normalizedPhrase).filter((token) => token.length >= 4);
-  if (!tokens.length) return false;
+  const allTokens = significantTokens(normalizedPhrase);
+  const tokens = allTokens.filter((token) => token.length >= 4);
   if (requireAllTokens) {
-    return tokens.every((token) =>
+    const targets = allTokens.length ? allTokens : [normalizedPhrase];
+    return targets.every((token) =>
       new RegExp(`(?<![a-z0-9])${escapeRegExp(token)}(?![a-z0-9])`).test(jobText)
     );
   }
+  if (!tokens.length) return false;
   if (jobText.includes(normalizedPhrase)) return true;
   // Energizer/drainer phrases need proximity evidence: every significant
   // token must appear within one small window of words, so scattered

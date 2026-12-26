@@ -1,4 +1,5 @@
 const { ashbyEndpoint, normalizeAshbyPayload } = require('./adapters/ashby');
+const { createContentHash } = require('./normalizedJob');
 const { cappedBoards } = require('./companyConfig');
 
 // Deterministic anonymous server-side pull of public Ashby boards.
@@ -84,13 +85,19 @@ async function fetchBoard(board, fetchImpl, timeoutMs, maxResponseBytes) {
         warnings.push(`${board.companyIdentifier}: skipped job with non-Ashby source URL`);
         continue;
       }
+      let rewroteApplyUrl = false;
       try {
         const applyHost = new URL(job.applyUrl).hostname;
         if (applyHost && applyHost !== expectedHost && job.applyUrl !== job.sourceUrl) {
           job.applyUrl = job.sourceUrl;
+          rewroteApplyUrl = true;
         }
       } catch {
         job.applyUrl = job.sourceUrl;
+        rewroteApplyUrl = true;
+      }
+      if (rewroteApplyUrl) {
+        job.contentHash = createContentHash(job);
       }
       ashbyJobs.push(job);
     }
