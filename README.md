@@ -8,9 +8,9 @@ Live profile generation and job evaluation run through Firebase callable Cloud F
 
 ## Live demo & access modes
 
-- **Signed-out sample workflow:** Visitors can inspect the interactive job-fit workflow and scored sample report at [`https://cogfit-jobs.web.app/`](https://cogfit-jobs.web.app/) without signing in or invoking paid model APIs. Sample reports are scored locally from built-in sample data and are labelled as samples.
+- **Signed-out sample workflow:** Visitors can inspect the interactive job-fit workflow and scored sample report at [`https://cogfit-jobs.web.app/`](https://cogfit-jobs.web.app/) without signing in or invoking paid model APIs. Sample reports use built-in sample data and are labelled as samples.
 - **Authenticated live evaluation:** Signed-in non-anonymous users with valid Firebase App Check tokens (reCAPTCHA Enterprise) invoke server-side Gemini callable Functions bounded by source-default daily quotas (`5` calls/user, `50` global).
-- **Authenticated job matching:** Signed-in users can open Matches, which pulls configured public Ashby boards server-side and ranks them with deterministic workstyle rules. Matching never calls the model, shows no score, and has its own rate limit (10 calls per 10 minutes per user).
+- **Authenticated job matching:** Signed-in non-anonymous users can open Matches, which pulls configured public Ashby boards server-side and ranks them with deterministic workstyle rules. Matching never calls the model, shows no score, and has its own rate limit (10 calls per 10 minutes per user).
 
 ## Project status
 

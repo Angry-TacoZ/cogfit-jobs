@@ -277,5 +277,5 @@ Costs and risks, stated plainly:
 - https://github.com/omkarcloud/ashby-scraper (MIT)
 - Supplied datasets: `companies-using-ashby.csv` (3,455 rows),
   `companies-using-lever.csv` (1,696 rows), received 2026-12-26.
-- In-repo: [DESIGN.md](../DESIGN.md) pages/functions maps,
+- In-repo: [DESIGN.md](../../DESIGN.md) pages/functions maps,
   [HANDOFF.md](../HANDOFF.md) PR #52 entry.
