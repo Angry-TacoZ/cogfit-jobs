@@ -309,6 +309,84 @@ describe('inferJobMeta', () => {
     });
   });
 
+  it('does not swap a company header and a plain title', () => {
+    expect(inferJobMeta('Quantiphi\nInternal Auditor\nAudit records.')).toEqual({
+      title: 'Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('does not take About us or a tagline before the title as the company', () => {
+    expect(inferJobMeta('About us\nStaff Internal Auditor\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Unknown company'
+    });
+    expect(inferJobMeta('Build Something Great\nStaff Internal Auditor\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Unknown company'
+    });
+  });
+
+  it('skips a Company label line when finding the company after the title', () => {
+    const text = 'Job Title\nStaff Internal Auditor\nCompany\nQuantiphi\nAudit records.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('reads a title after a Job Details label on the same line', () => {
+    expect(inferJobMeta('Job Details: Staff Internal Auditor\nQuantiphi\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('accepts digit-containing company names', () => {
+    expect(inferJobMeta('Internal Auditor\nMembers 1st\nAudit records.')).toEqual({
+      title: 'Internal Auditor',
+      company: 'Members 1st'
+    });
+  });
+
+  it('reads the company named inside an About the job opener', () => {
+    const text = [
+      'About the job at Railbookers, we believe that the best audits start with curiosity.',
+      'Internal Auditor',
+      'Audit records.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Railbookers'
+    });
+  });
+
+  it('finds a title after many header lines', () => {
+    const text = [
+      'Job details',
+      'Share this job',
+      'Posted 2 days ago',
+      'Remote - United States',
+      'Full-time',
+      'Apply now',
+      'Search jobs',
+      'Careers',
+      'Home',
+      'Menu',
+      'Filter',
+      'Staff Internal Auditor',
+      'Quantiphi',
+      'Audit records.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
   it('prefers a short non-keyword title over a keyword-rich bullet', () => {
     const text = [
       'UX Researcher',
