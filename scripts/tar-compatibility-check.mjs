@@ -117,8 +117,16 @@ for (const mode of ['local file', 'download stream']) {
       server.close((error) => error ? reject(error) : resolve());
     }));
 
+    let nodeGypBin;
+    try {
+      nodeGypBin = require.resolve('node-gyp/bin/node-gyp.js');
+    } catch {
+      assert.fail(
+        'node-gyp is not installed in this tree. It arrives via the optional re2 chain and is skipped unless Node satisfies the re2/node-gyp engines (^22.22.2 || ^24.15.0). Install on a supported Node version (CI uses Node 22 and 24) and rerun.'
+      );
+    }
     const args = [
-      require.resolve('node-gyp/bin/node-gyp.js'), 'install',
+      nodeGypBin, 'install',
       '--devdir', cache, '--dist-url', 'http://127.0.0.1:' + server.address().port, '--noproxy', '127.0.0.1'
     ];
     if (mode === 'local file') args.push('--tarball', archive);
