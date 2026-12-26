@@ -569,7 +569,7 @@ a {
 }
 
 .inline-select {
-  max-width: 520px;
+  max-width: 680px;
 }
 
 .results-toolbar {
@@ -579,7 +579,7 @@ a {
 }
 
 .results-toolbar .inline-select {
-  width: min(100%, 520px);
+  width: min(100%, 680px);
 }
 
 .error,

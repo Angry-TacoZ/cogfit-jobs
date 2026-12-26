@@ -11,6 +11,7 @@ import {
   saveEvaluation
 } from '../lib/storage';
 import { saveCloudEvaluation } from '../lib/firebaseClient';
+import { inferJobMeta } from '../lib/jobMeta';
 
 const emptyJob = { title: '', company: '', description: '', notes: '' };
 
@@ -21,19 +22,6 @@ function combinedJobText(job) {
     job.description,
     job.notes && `Interest notes: ${job.notes}`
   ].filter(Boolean).join('\n\n');
-}
-
-function inferJobMeta(text) {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const title = lines[0]?.slice(0, 160) || 'Pasted job ad';
-  const companyLine = lines.find((line) => /^company\s*:/i.test(line) || /^at\s+/i.test(line));
-  const company = companyLine
-    ? companyLine.replace(/^company\s*:/i, '').replace(/^at\s+/i, '').trim().slice(0, 160)
-    : 'Unknown company';
-  return { title, company };
 }
 
 export default function JobEvaluator({ go }) {
@@ -61,23 +49,31 @@ export default function JobEvaluator({ go }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [metaEdited, setMetaEdited] = useState({ title: false, company: false });
   const profile = loadGeneratedProfile();
   const answers = loadProfileAnswers();
   const resumeEvidence = loadResumeEvidence();
 
   const updatePastedAd = (value) => {
     const meta = inferJobMeta(value);
-    setJob({
-      title: meta.title,
-      company: meta.company,
+    setJob((current) => ({
+      title: metaEdited.title ? current.title : meta.title,
+      company: metaEdited.company ? current.company : meta.company,
       description: value,
       notes: ''
-    });
+    }));
+    setSampleId('');
+  };
+
+  const updateMetaField = (field, value) => {
+    setMetaEdited((current) => ({ ...current, [field]: true }));
+    setJob((current) => ({ ...current, [field]: value }));
     setSampleId('');
   };
 
   const loadSample = (sample) => {
     setSampleId(sample.id);
+    setMetaEdited({ title: false, company: false });
     setJob({
       title: sample.title,
       company: sample.company,
@@ -114,10 +110,15 @@ export default function JobEvaluator({ go }) {
         resumeEvidence,
         questionnaireEvidence: { profile, answers }
       };
-      const evaluation = await llmAdapter.evaluateJob(evidence, job);
+      const jobToEvaluate = {
+        ...job,
+        title: job.title.trim() || 'Pasted job ad',
+        company: job.company.trim() || 'Unknown company'
+      };
+      const evaluation = await llmAdapter.evaluateJob(evidence, jobToEvaluate);
       saveEvaluation(evaluation);
       try {
-        const savedEvaluation = await saveCloudEvaluation(evidence, evaluation, job);
+        const savedEvaluation = await saveCloudEvaluation(evidence, evaluation, jobToEvaluate);
         saveEvaluation(savedEvaluation);
       } catch (cloudSaveError) {
         console.warn('Cloud evaluation save failed after live evaluation succeeded', cloudSaveError);
@@ -148,6 +149,29 @@ export default function JobEvaluator({ go }) {
       {sampleId && <div className="success">Sample report ready. Click Generate scored report to view it without signing in.</div>}
       {error && <div className="error">{error}</div>}
       <section className="form-panel">
+        <div className="two-col wide">
+          <label className="field">
+            <span>Job title</span>
+            <input
+              type="text"
+              value={job.title}
+              onChange={(event) => updateMetaField('title', event.target.value)}
+              placeholder="Example: Senior Data Engineer"
+            />
+          </label>
+          <label className="field">
+            <span>Company</span>
+            <input
+              type="text"
+              value={job.company}
+              onChange={(event) => updateMetaField('company', event.target.value)}
+              placeholder="Example: Acme Corp"
+            />
+          </label>
+        </div>
+        <p className="hint-text wide">
+          Title and company are guessed from the pasted text below. Fix them here if the guess is wrong. They are saved with the report and shown in Past evaluations.
+        </p>
         <label className="field wide">
           <span>Paste the full job ad</span>
           <textarea
