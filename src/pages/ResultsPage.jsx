@@ -5,6 +5,7 @@ import SectionPanel from '../components/SectionPanel';
 import { evaluationToMarkdown } from '../lib/evaluator';
 import { loadGeneratedProfile, loadEvaluations, mergeEvaluations, saveEvaluations, saveFeedback } from '../lib/storage';
 import { loadCloudEvaluations, saveCloudFeedback, watchAuth } from '../lib/firebaseClient';
+import { formatEvaluationLabel } from '../lib/jobMeta';
 
 const feedbackOptions = ['accurate', 'too optimistic', 'too pessimistic', 'missed key constraint', 'misunderstood my experience'];
 
@@ -123,13 +124,18 @@ export default function ResultsPage({ go }) {
           <label className="field inline-select">
             <span>Past evaluations</span>
             <select value={evaluation.id} onChange={(event) => setSelectedId(event.target.value)}>
-              {evaluations.map((item) => <option key={item.id} value={item.id}>{item.jobTitle} at {item.company}</option>)}
+              {evaluations.map((item) => {
+                const label = formatEvaluationLabel(item);
+                return (
+                  <option key={item.id} value={item.id} title={label}>{label}</option>
+                );
+              })}
             </select>
           </label>
         )}
       </div>
       {historyStatus && <div className="error">{historyStatus}</div>}
-      {copied && <div className="success">{copied}</div>}
+      {copied && <div className="success" role="status">{copied}</div>}
       <section className={`recommendation ${evaluation.decision.toLowerCase()}`}>
         <strong>{evaluation.decision}</strong>
         <p>{evaluation.overallRecommendation}</p>
