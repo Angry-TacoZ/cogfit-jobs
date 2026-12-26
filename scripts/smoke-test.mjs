@@ -197,7 +197,9 @@ async function runSmokeTest() {
 
     await page.goto(`${baseUrl}/#/matches`, { waitUntil: 'networkidle' });
     await assertVisibleText(page, 'h1', 'Jobs that match your workstyle');
-    await assertVisibleText(page, 'h2', 'Suggested Ashby jobs');
+    if (!(await page.getByRole('heading', { name: 'Suggested Ashby jobs' }).isVisible())) {
+      throw new Error('Expected the Suggested Ashby jobs heading on the matches page');
+    }
     const findJobsButton = page.getByRole('button', { name: /Find jobs that match my profile/i });
     if ((await findJobsButton.count()) !== 1 || !(await findJobsButton.isVisible())) {
       throw new Error('Expected the Ashby match finder button on the matches page');
@@ -216,6 +218,15 @@ async function runSmokeTest() {
       'Matched Ashby Role',
       'matched job title prefill'
     );
+    await assertInputValue(
+      page.getByRole('textbox', { name: 'Company', exact: true }),
+      'Ashby',
+      'matched job company prefill'
+    );
+    const matchedDescription = await page.getByLabel('Paste the full job ad').inputValue();
+    if (!matchedDescription.startsWith('Systems role with ownership')) {
+      throw new Error(`Expected matched job description prefill, got "${matchedDescription.slice(0, 80)}"`);
+    }
     if ((await page.getByRole('button', { name: /Find jobs that match my profile/i }).count()) !== 0) {
       throw new Error('Expected the match finder only on the matches page, not the evaluator page');
     }

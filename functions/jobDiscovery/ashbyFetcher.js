@@ -7,13 +7,47 @@ const { cappedBoards } = require('./companyConfig');
 // its identifier and a safe message, and never blocks the other boards.
 const DEFAULT_TIMEOUT_MS = 8000;
 const MAX_JOBS_PER_BOARD = 100;
+const MAX_RESPONSE_BYTES = 8000000;
+const ASHBY_SOURCE_HOST = 'jobs.ashbyhq.com';
 
 function safeErrorMessage(error) {
   const text = error instanceof Error ? error.message : String(error || 'Unknown error');
   return text.replace(/\s+/g, ' ').trim().slice(0, 200) || 'Unknown error';
 }
 
-async function fetchBoard(board, fetchImpl, timeoutMs) {
+async function readJsonWithCap(response, maxBytes) {
+  if (!response.body || typeof response.body.getReader !== 'function') {
+    try {
+      return await response.json();
+    } catch {
+      throw new Error('Ashby board returned invalid JSON');
+    }
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try {
+        await reader.cancel?.();
+      } catch {
+        // Cancellation is best-effort; the size error below is the signal.
+      }
+      throw new Error('Ashby board response exceeded size limit');
+    }
+    chunks.push(value);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new Error('Ashby board returned invalid JSON');
+  }
+}
+
+async function fetchBoard(board, fetchImpl, timeoutMs, maxResponseBytes) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -25,38 +59,64 @@ async function fetchBoard(board, fetchImpl, timeoutMs) {
       const status = response && typeof response.status === 'number' ? response.status : 'unknown';
       throw new Error(`Ashby board returned HTTP ${status}`);
     }
-    let payload;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new Error('Ashby board returned invalid JSON');
-    }
+    const payload = await readJsonWithCap(response, maxResponseBytes);
     // Unlisted postings stay out of discovery even if the board lists them.
     const listedPayload = payload && Array.isArray(payload.jobs)
-      ? { jobs: payload.jobs.filter((item) => !item || typeof item !== 'object' || item.isListed !== false) }
+      ? {
+          jobs: payload.jobs.filter((item) =>
+            !item || typeof item !== 'object' || (item.isListed !== false && item.isListed !== 'false')
+          )
+        }
       : payload;
     const normalized = normalizeAshbyPayload(board, listedPayload);
+    const warnings = normalized.warnings.map((warning) => `${board.companyIdentifier}: ${warning}`);
+    const ashbyJobs = [];
+    for (const job of normalized.jobs) {
+      let hostname = '';
+      try {
+        hostname = new URL(job.sourceUrl).hostname;
+      } catch {
+        hostname = '';
+      }
+      if (hostname !== ASHBY_SOURCE_HOST) {
+        warnings.push(`${board.companyIdentifier}: skipped job with non-Ashby source URL`);
+        continue;
+      }
+      ashbyJobs.push(job);
+    }
+    if (ashbyJobs.length > MAX_JOBS_PER_BOARD) {
+      warnings.push(`${board.companyIdentifier}: only first ${MAX_JOBS_PER_BOARD} jobs kept`);
+    }
     return {
-      jobs: normalized.jobs.slice(0, MAX_JOBS_PER_BOARD),
-      warnings: normalized.warnings.map((warning) => `${board.companyIdentifier}: ${warning}`)
+      jobs: ashbyJobs.slice(0, MAX_JOBS_PER_BOARD),
+      warnings
     };
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function fetchAshbyBoards({ boards, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+async function fetchAshbyBoards({
+  boards,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  maxResponseBytes = MAX_RESPONSE_BYTES
+} = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new TypeError('fetchAshbyBoards requires a fetch implementation');
   }
   const boardList = cappedBoards(boards);
+  const warnings = [];
+  if (Array.isArray(boards) && boards.length > boardList.length) {
+    warnings.push('Board list capped at 5 boards');
+  }
 
   // Promise.all preserves board order in the results regardless of which
   // board answers first, so the flattened job order stays deterministic.
   const results = await Promise.all(boardList.map(async (board) => {
     try {
-      const { jobs, warnings } = await fetchBoard(board, fetchImpl, timeoutMs);
-      return { board, jobs, warnings, error: null };
+      const { jobs, warnings: boardWarnings } = await fetchBoard(board, fetchImpl, timeoutMs, maxResponseBytes);
+      return { board, jobs, warnings: boardWarnings, error: null };
     } catch (error) {
       if (error && error.name === 'AbortError') {
         return {
@@ -77,7 +137,6 @@ async function fetchAshbyBoards({ boards, fetchImpl = globalThis.fetch, timeoutM
 
   const jobs = [];
   const errors = [];
-  const warnings = [];
   const seenIds = new Set();
   const seenUrls = new Set();
   for (const result of results) {
@@ -94,4 +153,4 @@ async function fetchAshbyBoards({ boards, fetchImpl = globalThis.fetch, timeoutM
   return { jobs, errors, warnings };
 }
 
-module.exports = { DEFAULT_TIMEOUT_MS, MAX_JOBS_PER_BOARD, fetchAshbyBoards };
+module.exports = { DEFAULT_TIMEOUT_MS, MAX_JOBS_PER_BOARD, MAX_RESPONSE_BYTES, fetchAshbyBoards };

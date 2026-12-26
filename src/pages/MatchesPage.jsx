@@ -1,13 +1,21 @@
+import AuthPanel from '../components/AuthPanel';
 import Button from '../components/Button';
 import MatchedJobs from '../components/MatchedJobs';
 
 export default function MatchesPage({ go, profile }) {
   const generateReportForJob = (suggestion) => {
+    const notesParts = [];
+    if (suggestion?.descriptionTruncated) {
+      notesParts.push('Description truncated to the first 12,000 characters for this report.');
+    }
+    if ((suggestion?.title || '').length > 160 || (suggestion?.companyName || '').length > 160) {
+      notesParts.push('Job title and company were shortened to 160 characters for this report.');
+    }
     sessionStorage.setItem('cogfit.pendingJob', JSON.stringify({
       title: String(suggestion?.title || '').slice(0, 160),
       company: String(suggestion?.companyName || '').slice(0, 160),
       description: String(suggestion?.description || ''),
-      notes: ''
+      notes: notesParts.join(' ')
     }));
     go('evaluator');
   };
@@ -21,6 +29,7 @@ export default function MatchesPage({ go, profile }) {
         </div>
         {!profile && <Button onClick={() => go('profile')}>Build profile first</Button>}
       </div>
+      <AuthPanel compact />
       {profile ? (
         <MatchedJobs profile={profile} onSelectJob={generateReportForJob} />
       ) : (

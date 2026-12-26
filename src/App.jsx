@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BriefcaseBusiness, ClipboardCheck, Home, Info, UserRound } from 'lucide-react';
+import { BriefcaseBusiness, ClipboardCheck, Home, Info, Search, UserRound } from 'lucide-react';
 import HomePage from './pages/HomePage';
 import ProfileIntake from './pages/ProfileIntake';
 import JobEvaluator from './pages/JobEvaluator';
@@ -26,6 +26,7 @@ const nav = [
   ['home', 'Home', Home],
   ['profile', 'Profile', UserRound],
   ['evaluator', 'Evaluator', BriefcaseBusiness],
+  ['matches', 'Matches', Search],
   ['results', 'Results', ClipboardCheck],
   ['methodology', 'Methodology', Info]
 ];

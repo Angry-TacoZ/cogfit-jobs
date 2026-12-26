@@ -65,7 +65,7 @@ describe('deterministic Ashby matcher', () => {
     const resumeJob = makeJob({
       externalJobId: 'resume-1',
       title: 'Python SQL Power BI Specialist',
-      description: 'Python SQL Power BI dashboards. Flexible schedule. You will own small tasks.'
+      description: 'Python SQL Power BI dashboards. Flexible schedule. You will own small tasks. '.repeat(2)
     });
 
     const suggestions = matchJobs(profile, [resumeJob, workstyleJob]);
@@ -85,7 +85,7 @@ describe('deterministic Ashby matcher', () => {
       tools_and_skills: ['Python', 'SQL', 'Power BI', 'JavaScript', 'React', 'Firebase', 'Ruby', 'Java']
     };
     const job = makeJob({
-      description: 'You will own end-to-end tasks with asynchronous updates. Python SQL Power BI JavaScript React Firebase Ruby Java.'
+      description: 'You will own end-to-end tasks with asynchronous updates. Python SQL Power BI JavaScript React Firebase Ruby Java. '.repeat(2)
     });
 
     const [suggestion] = matchJobs(toolHeavyProfile, [job]);
@@ -103,14 +103,14 @@ describe('deterministic Ashby matcher', () => {
       title: 'Workflow Analyst',
       sourceUrl: 'https://jobs.ashbyhq.com/Ashby/clean-1',
       applyUrl: 'https://jobs.ashbyhq.com/Ashby/clean-1/application',
-      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation.'
+      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation. '.repeat(2)
     });
     const pressuredJob = makeJob({
       externalJobId: 'pressured-1',
       title: 'Workflow Analyst',
       sourceUrl: 'https://jobs.ashbyhq.com/Ashby/pressured-1',
       applyUrl: 'https://jobs.ashbyhq.com/Ashby/pressured-1/application',
-      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation. Quota pressure is part of the role.'
+      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation. '.repeat(2) + 'Quota pressure is part of the role.'
     });
 
     const suggestions = matchJobs(profile, [pressuredJob, cleanJob]);
@@ -124,7 +124,7 @@ describe('deterministic Ashby matcher', () => {
   });
 
   it('breaks score ties by newest date, then title ascending', () => {
-    const description = 'You will own end-to-end workflow automation with asynchronous documentation.';
+    const description = 'You will own end-to-end workflow automation with asynchronous documentation. '.repeat(2);
     const alpha = makeJob({ externalJobId: 'alpha', title: 'Alpha Role', description });
     const beta = makeJob({ externalJobId: 'beta', title: 'Beta Role', description });
     const gammaNewer = makeJob({
@@ -152,7 +152,7 @@ describe('deterministic Ashby matcher', () => {
     const jobs = Array.from({ length: 12 }, (_, index) => makeJob({
       externalJobId: `cap-${index}`,
       title: `Role ${index}`,
-      description: 'You will own end-to-end workflow automation with asynchronous documentation.'
+      description: 'You will own end-to-end workflow automation with asynchronous documentation. '.repeat(2)
     }));
 
     expect(matchJobs(profile, jobs)).toHaveLength(10);
@@ -165,18 +165,109 @@ describe('deterministic Ashby matcher', () => {
     expect(matchJobs(null, [job])).toEqual([]);
     expect(matchJobs(profile, null)).toEqual([]);
     expect(matchJobs(profile, [{}])).toEqual([]);
-    expect(matchJobs(profile, [{ title: 'Autonomy-heavy role' }])).toHaveLength(1);
+    expect(matchJobs(profile, [{ title: 'Autonomy-heavy role' }])).toEqual([]);
   });
 
   it('suggests from a partial profile with fewer reasons', () => {
     const partialProfile = { autonomy_needs: 'Needs ownership and autonomy, not micromanagement.' };
-    const job = makeJob({ description: 'You will own end-to-end outcomes independently.' });
+    const job = makeJob({ description: 'You will own end-to-end outcomes independently. '.repeat(3) });
 
     const suggestions = matchJobs(partialProfile, [job]);
 
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0].reasons).toHaveLength(1);
     expect(suggestions[0].cautions).toEqual([]);
+  });
+
+  it('does not fabricate energizer reasons from scattered tokens', () => {
+    const scatteredProfile = { energizers: ['root cause analysis'] };
+    const job = makeJob({
+      description: 'Data analysis role. Rooted in collaboration values. Cause-related marketing. '.repeat(3)
+    });
+
+    expect(matchJobs(scatteredProfile, [job])).toEqual([]);
+  });
+
+  it('does not invert negated autonomy or async preferences', () => {
+    const negatedAutonomy = {
+      autonomy_needs: 'I do not want autonomy or ownership. Prefer closely supervised work.'
+    };
+    const autonomyJob = makeJob({
+      description: 'You will own end-to-end outcomes with full autonomy and independent decision rights. '.repeat(2)
+    });
+    const negatedAsync = {
+      communication_preferences: ['live phone calls, dislikes writing']
+    };
+    const asyncJob = makeJob({
+      description: 'Asynchronous written updates and documentation-first communication. '.repeat(3)
+    });
+
+    expect(matchJobs(negatedAutonomy, [autonomyJob])).toEqual([]);
+    expect(matchJobs(negatedAsync, [asyncJob])).toEqual([]);
+  });
+
+  it('does not treat high live tolerance as a low tolerance caution', () => {
+    const tolerantProfile = { interaction_limits: 'High tolerance for live meetings and phone queues.' };
+    const liveJob = makeJob({
+      description: 'High-volume live calls and phone queues with back-to-back meetings every day. '.repeat(2)
+    });
+
+    expect(matchJobs(tolerantProfile, [liveJob])).toEqual([]);
+  });
+
+  it('does not derive deep work or schedule flexibility from unrelated fields', () => {
+    const drainerOnly = { drainers: ['repetitive context switching'] };
+    const deepJob = makeJob({ description: 'Deep focus blocks and heads-down time. '.repeat(4) });
+    const asyncOnly = { communication_preferences: ['asynchronous updates'] };
+    const flexJob = makeJob({ description: 'Flexible schedule with work on your own hours. '.repeat(3) });
+
+    expect(matchJobs(drainerOnly, [deepJob])).toEqual([]);
+    expect(matchJobs(asyncOnly, [flexJob])).toEqual([]);
+  });
+
+  it('requires more than one systems signal and a reportable description length', () => {
+    const systemsProfile = {
+      systems_thinking_score: {
+        root_cause_depth: 5,
+        system_mapping: 5,
+        pattern_recognition: 5,
+        failure_mode_awareness: 5,
+        improvement_drive: 5,
+        abstraction_ability: 5
+      }
+    };
+    const systemsOnly = makeJob({ title: 'Generalist Role', description: 'Firm systems experience required. '.repeat(5) });
+    const autonomyBase = 'You will own end-to-end outcomes independently with full autonomy. ';
+    const desc120 = (autonomyBase.repeat(3)).slice(0, 120);
+    const desc119 = desc120.slice(0, 119);
+
+    expect(matchJobs(systemsProfile, [systemsOnly])).toEqual([]);
+    expect(matchJobs(profile, [makeJob({ description: desc119 })])).toEqual([]);
+    expect(matchJobs(profile, [makeJob({ description: desc120 })])).toHaveLength(1);
+  });
+
+  it('ranks by workstyle points before resume tiebreaker points', () => {
+    const ambiguityProfile = {
+      ...profile,
+      energizers: ['collaborating with partners'],
+      preferred_problem_structure: 'Ambiguous problems with no defined process.'
+    };
+    const ambiguityJob = makeJob({
+      externalJobId: 'ambiguity-1',
+      title: 'Ambiguity Role',
+      sourceUrl: 'https://jobs.ashbyhq.com/Ashby/ambiguity-1',
+      description: 'Ambiguous problems with open-ended undefined scope and figure-it-out work. '.repeat(2)
+    });
+    const collabResumeJob = makeJob({
+      externalJobId: 'collab-1',
+      title: 'Collab Resume Role',
+      sourceUrl: 'https://jobs.ashbyhq.com/Ashby/collab-1',
+      description: 'Cross-functional partner collaboration with stakeholders. Python SQL React Firebase Ruby Java. '.repeat(2)
+    });
+
+    const suggestions = matchJobs(ambiguityProfile, [collabResumeJob, ambiguityJob]);
+
+    expect(suggestions.map((suggestion) => suggestion.title)).toEqual(['Ambiguity Role', 'Collab Resume Role']);
   });
 });
 
@@ -286,6 +377,73 @@ describe('Ashby fetcher', () => {
 
     expect(calls).toBe(5);
   });
+
+  it('enforces a streamed response byte cap', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => ({ done: false, value: new Uint8Array(64) })
+        })
+      },
+      json: async () => ({ jobs: [ashbyPayloadJob()] })
+    });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl, maxResponseBytes: 32 });
+
+    expect(result.jobs).toEqual([]);
+    expect(result.errors[0].message).toContain('size limit');
+  });
+
+  it('labels an abort during body read as a timeout', async () => {
+    const abortError = new Error('aborted');
+    abortError.name = 'AbortError';
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      body: {
+        getReader: () => ({
+          read: async () => { throw abortError; }
+        })
+      },
+      json: async () => ({ jobs: [] })
+    });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl });
+
+    expect(result.jobs).toEqual([]);
+    expect(result.errors[0].message).toContain('timed out');
+  });
+
+  it('skips string-false unlisted postings and non-Ashby source urls', async () => {
+    const fetchImpl = async () => fakeResponse({
+      jobs: [
+        ashbyPayloadJob({ id: 'listed-1', isListed: 'false', jobUrl: 'https://jobs.ashbyhq.com/Ashby/listed-1' }),
+        ashbyPayloadJob({ id: 'evil-1', jobUrl: 'https://evil.example/Ashby/evil-1', applyUrl: 'https://evil.example/apply' }),
+        ashbyPayloadJob({ id: 'good-1', jobUrl: 'https://jobs.ashbyhq.com/Ashby/good-1' })
+      ]
+    });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl });
+
+    expect(result.jobs.map((job) => job.externalJobId)).toEqual(['good-1']);
+    expect(result.warnings.some((warning) => warning.includes('non-Ashby'))).toBe(true);
+  });
+
+  it('warns when the per-board job slice truncates results', async () => {
+    const manyJobs = Array.from({ length: 101 }, (_, index) => ashbyPayloadJob({
+      id: `job-${index}`,
+      jobUrl: `https://jobs.ashbyhq.com/Ashby/job-${index}`,
+      applyUrl: `https://jobs.ashbyhq.com/Ashby/job-${index}/application`
+    }));
+    const fetchImpl = async () => fakeResponse({ jobs: manyJobs });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl });
+
+    expect(result.jobs).toHaveLength(100);
+    expect(result.warnings.some((warning) => warning.includes('100'))).toBe(true);
+  });
 });
 
 describe('matching profile validation', () => {
@@ -319,5 +477,17 @@ describe('matching profile validation', () => {
     expect(normalized.systems_thinking_score.system_mapping).toBe(0);
     expect(normalized.confidence_score).toBe(100);
     expect(normalized).not.toHaveProperty('unsupported_field');
+  });
+
+  it('drops wrong-type fields instead of failing the whole profile', () => {
+    const normalized = normalizeMatchingProfile({
+      energizers: 'deep focus',
+      tools_and_skills: ['Python', 42, 'SQL'],
+      autonomy_needs: 42
+    });
+
+    expect(normalized.energizers).toEqual([]);
+    expect(normalized.tools_and_skills).toEqual(['Python', 'SQL']);
+    expect(normalized.autonomy_needs).toBe('');
   });
 });

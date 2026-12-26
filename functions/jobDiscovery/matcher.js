@@ -100,6 +100,13 @@ function averageSystemsScore(profile) {
   return values.reduce((sum, value) => sum + Number(value), 0) / values.length;
 }
 
+function hasNegatedMention(text, keywordSource) {
+  const negation = /\b(?:do not|don't|doesn't|does not|not|no|without|never|dislikes?|avoid\w*|hates?)\b[^.]{0,60}/i;
+  const match = String(text || '').match(negation);
+  if (!match) return false;
+  return new RegExp(`\\b(?:${keywordSource})`, 'i').test(match[0]);
+}
+
 function deriveProfileSignals(profile) {
   const autonomyText = [asText(profile.autonomy_needs), asText(profile.energizers), asText(profile.preferred_problem_structure)].join(' ').toLowerCase();
   const commText = [asText(profile.communication_preferences), asText(profile.interaction_limits)].join(' ').toLowerCase();
@@ -110,17 +117,40 @@ function deriveProfileSignals(profile) {
   const constraintsText = asText(profile.constraints).toLowerCase();
   const systemsAverage = averageSystemsScore(profile);
 
+  const wantsAutonomy =
+    /\bautonom|ownership|\bown\b|independent|self-directed|decision ?rights|micromanag/.test(autonomyText) &&
+    !hasNegatedMention(autonomyText, 'autonom|ownership|independent|own|self-directed') &&
+    !/(prefer|want|like|love|enjoy)\w*[^.]{0,40}(closely supervised|micromanag|detailed instructions|step-by-step)/i.test(autonomyText);
+  const prefersAsync =
+    /\basync|written|writing|documentation|documented/.test(commText) &&
+    !hasNegatedMention(commText, 'async|written|writing|documentation') &&
+    !/(prefer|like|love|enjoy)\w*[^.]{0,40}(live|phone|meetings|calls)/i.test(commText);
+  const highLiveTolerance =
+    /(high|good|great|strong) tolerance[^.]{0,50}(live|phone|meeting|queue|call)/i.test(interactionText) ||
+    /(enjoy|tolerate|like|love)\w*[^.]{0,40}(meetings|calls|queues|phone)/i.test(interactionText);
+  const lowLiveTolerance =
+    /low tolerance|phone|call|live|queue|back-to-back|meeting/.test(interactionText) &&
+    !highLiveTolerance &&
+    !hasNegatedMention(interactionText, 'live|phone|call|queue|meeting');
+  const likesAmbiguity =
+    /ambig|undefined|open-ended|from scratch|messy|new problem/.test(problemText) &&
+    !hasNegatedMention(problemText, 'ambig|undefined|open-ended|from scratch|messy');
+  const wantsDeepWork =
+    (/deep focus|focus blocks|focus time|heads-down|deep work|long stretches/.test(energizerText) ||
+      /deep focus|focus blocks|focus time|heads-down|deep work/.test(problemText)) &&
+    !hasNegatedMention([energizerText, problemText].join(' '), 'deep|focus|heads-down');
+
   return {
-    wantsAutonomy: /\bautonom|ownership|\bown\b|independent|self-directed|decision ?rights|micromanag/.test(autonomyText),
-    prefersAsync: /\basync|written|writing|documentation|documented/.test(commText),
-    lowLiveTolerance: /low tolerance|phone|call|live|queue|back-to-back|meeting/.test(interactionText),
-    likesAmbiguity: /ambig|undefined|open-ended|from scratch|messy|new problem/.test(problemText),
+    wantsAutonomy,
+    prefersAsync,
+    lowLiveTolerance,
+    likesAmbiguity,
     wantsStructure: /clear goals|structure|defined|playbook|constraints|success criteria|process/.test(problemText),
     pressureSensitive: /quota|pressure|urgent|fast-paced|fast paced|sales pressure|targets/.test(drainerText),
     customerSensitive: /customer|support queue|call|phone|tickets|escalation/.test([drainerText, interactionText].join(' ')),
-    wantsDeepWork: /deep focus|focus blocks|focus time|heads-down|context switching|switching/.test([energizerText, drainerText].join(' ')),
+    wantsDeepWork,
     travelSensitive: /travel|on-call|on call|weekend/.test([drainerText, interactionText, constraintsText].join(' ')),
-    scheduleFlexWanted: /flexib|async/.test([energizerText, commText, constraintsText].join(' ')),
+    scheduleFlexWanted: /flexib|flexible|own schedule|work (?:on your|when you)/.test([energizerText, constraintsText].join(' ')),
     collaborationWanted: /collaborat|partner|teamwork|work with/.test(energizerText),
     systemsOriented: (systemsAverage !== null && systemsAverage >= 3.5) || /systems|root cause|workflows/.test(energizerText)
   };
@@ -130,16 +160,35 @@ function significantTokens(text) {
   return String(text || '').toLowerCase().match(/[a-z0-9+#.]{2,}/g) || [];
 }
 
+function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function wordTokens(text) {
+  return String(text || '').toLowerCase().match(/[a-z0-9+#.]{2,}/g) || [];
+}
+
 function phraseMatchesJob(phrase, jobText, { requireAllTokens = false } = {}) {
-  const normalizedPhrase = String(phrase || '').trim().toLowerCase();
+  const normalizedPhrase = String(phrase || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!normalizedPhrase) return false;
   if (jobText.includes(normalizedPhrase)) return true;
   const tokens = significantTokens(normalizedPhrase).filter((token) => token.length >= 4);
   if (!tokens.length) return false;
-  if (requireAllTokens) return tokens.every((token) => jobText.includes(token));
-  // Require at least two significant tokens so one generic word (for
-  // example "work") never creates a match on its own.
-  return tokens.filter((token) => jobText.includes(token)).length >= 2;
+  if (requireAllTokens) {
+    return tokens.every((token) =>
+      new RegExp(`(?<![a-z0-9])${escapeRegExp(token)}(?![a-z0-9])`).test(jobText)
+    );
+  }
+  // Energizer/drainer phrases need proximity evidence: every significant
+  // token must appear within one small window of words, so scattered
+  // substrings across a long description cannot fabricate a match.
+  const jobTokens = wordTokens(jobText);
+  const windowSize = tokens.length + 4;
+  for (let index = 0; index < jobTokens.length; index += 1) {
+    const window = new Set(jobTokens.slice(index, index + windowSize));
+    if (tokens.every((token) => window.has(token))) return true;
+  }
+  return false;
 }
 
 function scoreWorkstyle(profileSignals, profile, jobText, reasons, cautions) {
@@ -189,12 +238,18 @@ function scoreWorkstyle(profileSignals, profile, jobText, reasons, cautions) {
   if (profileSignals.collaborationWanted && jobHasSignal(jobText, 'collaborationHigh')) {
     addMatch(WEIGHTS.collaborationMatch, 'Collaboration signals match the teamwork patterns in your profile.');
   }
-  if (profileSignals.systemsOriented && jobHasSignal(jobText, 'systemsSignals')) {
-    addMatch(WEIGHTS.systemsMatch, 'Systems, workflow, or root-cause signals match your systems thinking evidence.');
+  if (profileSignals.systemsOriented) {
+    const matchedSystems = JOB_SIGNALS.systemsSignals.filter((pattern) => pattern.test(jobText)).length;
+    if (matchedSystems >= 2) {
+      addMatch(WEIGHTS.systemsMatch, 'Systems, workflow, or root-cause signals match your systems thinking evidence.');
+    }
   }
 
   let energizerPoints = 0;
-  for (const phrase of asTextArray(profile.energizers)) {
+  const sortedEnergizers = [...asTextArray(profile.energizers)].sort((a, b) =>
+    a.trim().toLowerCase().localeCompare(b.trim().toLowerCase())
+  );
+  for (const phrase of sortedEnergizers) {
     if (energizerPoints >= WEIGHTS.energizerCap) break;
     if (phraseMatchesJob(phrase, jobText)) {
       energizerPoints += WEIGHTS.energizerEach;
@@ -204,7 +259,11 @@ function scoreWorkstyle(profileSignals, profile, jobText, reasons, cautions) {
   points += Math.min(energizerPoints, WEIGHTS.energizerCap);
 
   let drainerPoints = 0;
-  const drainerPhrases = [...asTextArray(profile.drainers), ...asTextArray(profile.negative_fit_patterns), ...asTextArray(profile.hidden_costs)];
+  const drainerPhrases = [
+    ...asTextArray(profile.drainers),
+    ...asTextArray(profile.negative_fit_patterns),
+    ...asTextArray(profile.hidden_costs)
+  ].sort((a, b) => a.trim().toLowerCase().localeCompare(b.trim().toLowerCase()));
   const seenDrainers = new Set();
   for (const phrase of drainerPhrases) {
     const key = phrase.trim().toLowerCase();
@@ -256,7 +315,8 @@ function dateValue(job) {
 }
 
 function compareSuggestions(a, b) {
-  if (a.score !== b.score) return b.score - a.score;
+  if (a.workstylePoints !== b.workstylePoints) return b.workstylePoints - a.workstylePoints;
+  if (a.resumePoints !== b.resumePoints) return b.resumePoints - a.resumePoints;
   const dateDiff = dateValue(b) - dateValue(a);
   if (dateDiff !== 0) return dateDiff;
   const titleA = String(a.title || '').toLowerCase();
@@ -267,6 +327,10 @@ function compareSuggestions(a, b) {
   const urlB = String(b.sourceUrl || '');
   if (urlA < urlB) return -1;
   if (urlA > urlB) return 1;
+  const idA = String(a.externalJobId || '');
+  const idB = String(b.externalJobId || '');
+  if (idA < idB) return -1;
+  if (idA > idB) return 1;
   return 0;
 }
 
@@ -279,6 +343,8 @@ function matchJobs(profile, jobs, { limit = MAX_SUGGESTIONS } = {}) {
 
   for (const job of jobs) {
     if (!job || typeof job !== 'object') continue;
+    const descriptionText = asText(job.description);
+    if (descriptionText.trim().length < 120) continue;
     const jobText = jobTextFor(job);
     if (!jobText.trim()) continue;
     const reasons = [];
@@ -300,7 +366,9 @@ function matchJobs(profile, jobs, { limit = MAX_SUGGESTIONS } = {}) {
       datePosted: asText(job.datePosted) || null,
       sourceUrl: asText(job.sourceUrl),
       applyUrl: asText(job.applyUrl),
-      description: asText(job.description).slice(0, MAX_DESCRIPTION_CHARS),
+      externalJobId: asText(job.externalJobId),
+      description: descriptionText.slice(0, MAX_DESCRIPTION_CHARS),
+      descriptionTruncated: descriptionText.length > MAX_DESCRIPTION_CHARS,
       reasons: reasons.slice(0, 8),
       cautions: cautions.slice(0, 6),
       score: workstylePoints + resumePoints,

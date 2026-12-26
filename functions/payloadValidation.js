@@ -465,18 +465,10 @@ function normalizeEvaluation(evaluation) {
 // limits (shared array limits, 16000 character payload cap); overlong
 // items are truncated and unknown fields are dropped instead of rejected.
 function lenientStringArray(value, maxItems, field, maxItemLength = 800) {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) {
-    fail(`${field} must be a list.`);
-  }
+  if (!Array.isArray(value)) return [];
   return value
     .slice(0, maxItems)
-    .map((item, index) => {
-      if (typeof item !== 'string') {
-        fail(`${field}[${index}] must be text.`);
-      }
-      return item.trim().slice(0, maxItemLength);
-    })
+    .map((item) => (typeof item === 'string' ? item.trim().slice(0, maxItemLength) : ''))
     .filter(Boolean);
 }
 

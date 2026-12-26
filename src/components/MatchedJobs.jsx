@@ -49,7 +49,15 @@ export default function MatchedJobs({ profile, onSelectJob }) {
       </div>
       {error && <div className="error" role="alert">{error}</div>}
       {result && boardErrors.length > 0 && (
-        <div className="success" role="status">Some job boards could not be loaded. Showing matches from the boards that responded.</div>
+        <div
+          className={suggestions.length > 0 ? 'success' : 'error'}
+          role={suggestions.length > 0 ? 'status' : 'alert'}
+        >
+          Some job boards could not be loaded. Showing matches from the boards that responded.
+        </div>
+      )}
+      {result && Array.isArray(result.warnings) && result.warnings.length > 0 && (
+        <p className="hint-text">{result.warnings.join(' ')}</p>
       )}
       {result && suggestions.length === 0 && !error && (
         <p className="hint-text matched-jobs-empty">
@@ -74,7 +82,7 @@ export default function MatchedJobs({ profile, onSelectJob }) {
                   <>
                     <p className="matched-job-label">Why this was suggested</p>
                     <ul>
-                      {suggestion.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                      {suggestion.reasons.map((reason, index) => <li key={`${reason}-${index}`}>{reason}</li>)}
                     </ul>
                   </>
                 )}
@@ -82,7 +90,7 @@ export default function MatchedJobs({ profile, onSelectJob }) {
                   <>
                     <p className="matched-job-label">Watch out</p>
                     <ul className="matched-job-cautions">
-                      {suggestion.cautions.map((caution) => <li key={caution}>{caution}</li>)}
+                      {suggestion.cautions.map((caution, index) => <li key={`${caution}-${index}`}>{caution}</li>)}
                     </ul>
                   </>
                 )}
@@ -90,6 +98,9 @@ export default function MatchedJobs({ profile, onSelectJob }) {
                   <Button variant="secondary" onClick={() => onSelectJob(suggestion)}>Generate report for this job</Button>
                   {suggestion.sourceUrl && (
                     <a href={suggestion.sourceUrl} target="_blank" rel="noreferrer">View on Ashby</a>
+                  )}
+                  {suggestion.applyUrl && suggestion.applyUrl !== suggestion.sourceUrl && (
+                    <a href={suggestion.applyUrl} target="_blank" rel="noreferrer">Apply</a>
                   )}
                 </div>
               </article>

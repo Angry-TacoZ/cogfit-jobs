@@ -713,6 +713,39 @@ exports.evaluateJob = onCall(
   }
 );
 
+// Board payloads are public and change slowly. This callable runs on one
+// instance (maxInstances: 1 below), so one warm instance can cache board
+// responses briefly and rate-limit callers in memory. Cold starts reset
+// both, which is acceptable for this anonymous pull: no model cost is
+// involved, and paid-call quotas stay separate above.
+const MATCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const MATCH_RATE_LIMIT = 10;
+const MATCH_RATE_WINDOW_MS = 10 * 60 * 1000;
+let cachedBoardResult = null;
+let cachedBoardAt = 0;
+const matchRateByUser = new Map();
+
+function assertMatchRateLimit(uid) {
+  const now = Date.now();
+  const recent = (matchRateByUser.get(uid) || []).filter((ts) => now - ts < MATCH_RATE_WINDOW_MS);
+  if (recent.length >= MATCH_RATE_LIMIT) {
+    throw new HttpsError('resource-exhausted', 'Matching job searches are rate limited. Try again in a few minutes.');
+  }
+  recent.push(now);
+  matchRateByUser.set(uid, recent);
+}
+
+async function fetchBoardsCached() {
+  const now = Date.now();
+  if (cachedBoardResult && now - cachedBoardAt < MATCH_CACHE_TTL_MS) {
+    return cachedBoardResult;
+  }
+  const fetched = await fetchAshbyBoards();
+  cachedBoardResult = fetched;
+  cachedBoardAt = now;
+  return fetched;
+}
+
 // Deterministic Ashby job discovery. Same inputs always produce the same
 // shortlist: anonymous server-side GET of the public Ashby posting API,
 // then pure rules in jobDiscovery/matcher.js. No Gemini call, no Firestore
@@ -733,11 +766,12 @@ exports.findMatchingJobs = onCall(
   },
   async (request) => {
     await requireProtectedUser(request, 'Ashby job matching');
+    assertMatchRateLimit(request.auth.uid);
     const profile = withPayloadValidation(() => normalizeMatchingProfile(request.data?.profile));
 
     let fetched;
     try {
-      fetched = await fetchAshbyBoards();
+      fetched = await fetchBoardsCached();
     } catch (error) {
       console.error('Ashby job fetch failed', error);
       throw new HttpsError('unavailable', 'Ashby job boards could not be loaded. Try again in a few minutes.');
@@ -755,6 +789,7 @@ exports.findMatchingJobs = onCall(
       sourceUrl: suggestion.sourceUrl,
       applyUrl: suggestion.applyUrl,
       description: suggestion.description,
+      descriptionTruncated: suggestion.descriptionTruncated,
       reasons: suggestion.reasons,
       cautions: suggestion.cautions
     }));
@@ -762,6 +797,7 @@ exports.findMatchingJobs = onCall(
     return {
       suggestions,
       errors: fetched.errors.slice(0, 5),
+      warnings: fetched.warnings.slice(0, 5),
       assumptions: [
         'Suggestions are ranked by deterministic workstyle and cognitive signals from your profile, with resume keyword overlap as a small tiebreaker only.',
         'This shortlist is not a fit score. Generate a report for a job to confirm fit with the live evaluator.'
