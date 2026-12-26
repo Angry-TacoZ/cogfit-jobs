@@ -515,6 +515,25 @@ a {
   font-weight: 700;
 }
 
+.home-auth {
+  max-width: 560px;
+  margin-top: 20px;
+  margin-bottom: 22px;
+}
+
+@media (max-width: 560px) {
+  .home-auth {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-auth span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .privacy-note {
   color: var(--ink);
   background: var(--accent-soft);

@@ -1,11 +1,32 @@
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import Button from '../components/Button';
 import CogMotionMark from '../components/CogMotionMark';
 import { sampleJobs } from '../data/sampleJobs';
 import { sampleProfile } from '../data/sampleProfiles';
+import { signOutCurrentUser, watchAuth } from '../lib/firebaseClient';
 import { saveGeneratedProfile } from '../lib/storage';
 
 export default function HomePage({ go }) {
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    let unsubscribe;
+    let mounted = true;
+    watchAuth((nextUser) => {
+      if (mounted) setUser(nextUser);
+    })
+      .then((nextUnsubscribe) => {
+        unsubscribe = nextUnsubscribe;
+      })
+      .catch(() => {
+        if (mounted) setUser(null);
+      });
+    return () => {
+      mounted = false;
+      if (unsubscribe) unsubscribe();
+    };
+  }, []);
   const runSample = () => {
     saveGeneratedProfile(sampleProfile);
     sessionStorage.setItem('cogfit.pendingJob', JSON.stringify(sampleJobs[0]));
@@ -21,8 +42,25 @@ export default function HomePage({ go }) {
           <p className="subhead">
             CogFit Jobs compares a job ad against how you actually work, what drains you, what you have built, and what evidence you can show.
           </p>
+          <div className="auth-strip home-auth">
+            {user ? (
+              <>
+                <span>Signed in as {user.email}</span>
+                <Button variant="secondary" onClick={() => signOutCurrentUser()}>Sign out</Button>
+              </>
+            ) : (
+              <>
+                <span>Not signed in</span>
+                <Button variant="secondary" onClick={() => go('profile')}>Sign in</Button>
+              </>
+            )}
+          </div>
           <div className="hero-actions">
-            <Button onClick={() => go('profile')}>Build my work-fit profile <ArrowRight size={18} /></Button>
+            {user ? (
+              <Button onClick={() => go('matches')}>Explore matches <ArrowRight size={18} /></Button>
+            ) : (
+              <Button onClick={() => go('profile')}>Build my work-fit profile <ArrowRight size={18} /></Button>
+            )}
             <Button variant="secondary" onClick={runSample}>Try sample job ad</Button>
           </div>
         </div>
