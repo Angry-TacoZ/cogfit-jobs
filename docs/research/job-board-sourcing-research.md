@@ -264,8 +264,108 @@ Costs and risks, stated plainly:
   `includeCompensation=true`; showing it is a product decision, and partial
   coverage (some boards publish pay, many do not) must be presented honestly.
 - Stage B cadence and starter board count, with a cost ceiling.
+- Whether to buy aggregator coverage instead of building Stage B. Deferred
+  on 2026-12-26 for budget reasons; see section 9.4 for the evaluation
+  checklist.
 
-## 9. Sources (accessed 2026-12-26)
+## 9. Approaches considered and set aside (2026-12-26)
+
+James's decision on 2026-12-26: hold off on expanding job sourcing for now.
+This section records three approaches that were considered and set aside, plus
+the paid option, so future work does not re-litigate settled reasoning. The
+API-first design in sections 2, 3, and 6 stands.
+
+### 9.1 Headless browser scraping
+
+A headless browser is a real browser (Chrome) running without a visible
+window, driven by code to load pages, run JavaScript, and extract content
+from the rendered page.
+
+Verdict: not for Ashby pulls. Our fetcher already downloads one structured
+file per board. A browser would load the rendered careers page and scrape
+text out of the display: same data, slower (a full browser per download),
+heavier (our functions allow 256 MiB memory and 30 to 60 seconds, which a
+browser barely loads within), and fragile (a page redesign silently breaks
+the extractor, while the API shape is stable). Scraping rendered copies of
+boards we can read by API also trades a published machine-readable interface
+for display-copying, for zero extra data.
+
+Legitimate niches, both offline and occasional: slug discovery on
+JavaScript-heavy careers pages whose ATS embed traces only appear after
+rendering, and companies that post only on their own websites with no board
+system API. The second niche is the expensive world the shut-down open-jobs
+project lived in (section 5.2). Any scraping still needs an identifying
+client, low request rates, respect for robots directives, and the reminder
+that full ad text remains the employer's content.
+
+### 9.2 Per-profile web search API
+
+A web search API is a paid search service: send a query, receive page titles,
+addresses, and snippets. It does not return structured full job ads. The
+proposed flow was: build queries from each user profile, search, fetch each
+resulting posting page, then match over the fetched text. Search replaces
+only the finding step. Fetching arbitrary posting pages brings back every
+scraping fragility from section 9.1.
+
+Problems: result quality (aggregator dumps, stale postings, duplicates across
+sites, pages that merely mention keywords); non-determinism (search rankings
+shift by time and place, breaking the same-profile-same-shortlist promise
+with auditable reasons); cost (paid per query, multiplied per user and per
+Matches visit) and privacy (profile-derived queries leave for a vendor, so
+queries would have to be generic templates, never raw profile text); provider
+terms on storing and republishing results vary and must be checked before
+any pool is built on them.
+
+Good use, if ever: offline scheduled discovery. Run broad sector searches,
+harvest `jobs.ashbyhq.com/<slug>` addresses from results, verify slugs, add
+them to a registry (the section 5.5 method). Search as a slug farm, never as
+the live matching source. Any trial should first run offline: same profile,
+search results versus board pull, measured for relevance, duplicates, and
+dead links.
+
+### 9.3 Computer-use AI agents
+
+A computer-use agent is an AI model given control of a browser, mouse, and
+keyboard. It reads screenshots and clicks through sites like a human.
+
+Verdict: rejected for sourcing and matching. Cost and latency: dozens of
+model calls and up to minutes per page, against milliseconds and no fee for
+an API download, multiplied across boards and users. Non-determinism: each
+run takes a different path and returns a different pile, with no reproducible
+audit trail. Redundancy: the one real strength, semantic reading of pages, is
+already covered better by `evaluateJob`, which reads clean ad text in one
+call and returns structured scores. Safety: job ads and pages are untrusted
+content, and text planted in a page can steer an agent that has control
+(prompt injection with hands). Bot defenses and CAPTCHAs also break agents
+unpredictably.
+
+Legitimate niche: one-off, human-supervised exploration, such as our own QA
+or a researcher inspecting an unfamiliar careers site. Not production
+infrastructure, and never in the user-facing request path.
+
+### 9.4 Paid aggregator services (deferred)
+
+Commercial aggregators sell normalised multi-board job feeds and APIs with
+scheduled refresh and new/closed monitoring. Section 5.3's paid Apify wrapping
+is one small example of the pattern; job-board data vendors sell larger
+versions. Buying one outsources the registry and pool problems: coverage
+beyond Ashby, normalised fields (sometimes including compensation), and
+support, in exchange for a recurring bill.
+
+Deferred on 2026-12-26: James's decision is to hold off, as this is materially
+easier with budget to pay for aggregation than without. No vendor is endorsed
+here; no pricing was verified. Before any purchase, evaluate: price basis
+(per board, per result, or per call); update cadence; field coverage including
+compensation; licence rights for storage, retention limits, and redisplay to
+users; provenance and terms inherited from the underlying boards; export and
+exit terms; and privacy terms for any profile-derived queries sent to the
+vendor (a feed pulled on a schedule sends none, which is another point in its
+favour over per-user search). Any adoption still needs our security gates and
+panel review. If budget appears later, this section is the re-entry point;
+until then Stage A and Stage B in section 6 remain the build-it-ourselves
+options, both gated on James's explicit approval.
+
+## 10. Sources (accessed 2026-12-26)
 
 - https://jobs.whatrunsindia.com/ and https://jobs.whatrunsindia.com/open-source
   and https://jobs.whatrunsindia.com/insights and https://jobs.whatrunsindia.com/add
