@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import AuthPanel from '../components/AuthPanel';
 import Button from '../components/Button';
 import MatchedJobs from '../components/MatchedJobs';
@@ -8,8 +8,11 @@ import { runJobEvaluation } from '../lib/runEvaluation';
 export default function MatchesPage({ go, profile }) {
   const [generating, setGenerating] = useState(false);
   const [reportError, setReportError] = useState('');
+  const generatingRef = useRef(false);
 
   const generateReportForJob = async (suggestion) => {
+    if (generatingRef.current) return;
+    generatingRef.current = true;
     const notesParts = [];
     if (suggestion?.descriptionTruncated) {
       notesParts.push('Description truncated to the first 12,000 characters for this report.');
@@ -26,9 +29,11 @@ export default function MatchesPage({ go, profile }) {
         description: String(suggestion?.description || ''),
         notes: notesParts.join(' ')
       });
+      generatingRef.current = false;
       go('results');
     } catch (error) {
       setReportError(error?.message || 'The report could not be generated. Your matches are still here.');
+      generatingRef.current = false;
       setGenerating(false);
     }
   };
