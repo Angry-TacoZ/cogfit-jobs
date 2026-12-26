@@ -45,10 +45,10 @@ Companion documents:
 Think of the system as a small office with three parts:
 
 1. **The shopfront** is the web page in the visitor's browser. People type, paste, and read reports here. No paid-model key lives here. Public settings and saved personal data do live here. See where data lives below.
-2. **The back office** is a set of server functions. Only this part may talk to the paid AI model. It also checks identity, usage limits, and input sizes on every call.
+2. **The back office** is a set of server functions. Only this part may talk to the paid AI model. It also checks identity and input sizes on every call, and usage limits on paid model calls.
 3. **The filing cabinets** hold saved data. One cabinet sits in the visitor's browser for fast local access. One cabinet sits in the cloud database, locked to each user's own drawer.
 
-Where the analogy stops: the shopfront is not a separate program. It is one web app that also keeps a local cache. The back office cannot show anything to the user directly. It only answers the shopfront's requests. The cabinets break the picture in one more way: the browser cabinet belongs to the shopfront program itself, is per browser instead of per user, and only evaluations are kept in both cabinets.
+Where the analogy stops: the shopfront is not a separate program. It is one web app that also keeps a local cache. The back office cannot show anything to the user directly. It only answers the shopfront's requests. The cabinets break the picture in one more way: the browser cabinet belongs to the shopfront program itself, is per browser instead of per user, and evaluations, profiles, and feedback are kept in both cabinets.
 
 ## What the system does
 
@@ -130,7 +130,7 @@ usageCounters/{counterId}
 
 Security rules in `firestore.rules` allow a signed-in user to read and write only inside their own `users/{uid}` subtree. The app reaches the cloud only through the functions. The rules are a second lock if anything tries direct access. The usage counter documents deny all direct client access. Only the server functions, running with admin rights, may update counters.
 
-Evaluations are the one record type that lives in both places by design. The browser saves first, so a report is never lost because the network failed. The cloud save runs second and its failure only logs a warning. On the Results page, cloud evaluations load in the background and merge with the local list. De-duplication is by evaluation id, falling back to title, company, and creation date together when an id is missing. The merged list is capped at 12 and written back to the browser cache, so corrected cloud data also corrects the local copy.
+Evaluations, profiles, and feedback each live in both places by design. The browser saves first, so a report is never lost because the network failed. The cloud save runs second and its failure only logs a warning. On the Results page, cloud evaluations load in the background and merge with the local list. De-duplication is by evaluation id, falling back to title, company, and creation date together when an id is missing. The merged list is capped at 12 and written back to the browser cache, so corrected cloud data also corrects the local copy.
 
 ## The evidence model
 
@@ -166,7 +166,7 @@ The title and company values in old entries are whatever was stored when the eva
 The `functions/jobDiscovery` folder contains a finished translation layer and nothing that calls it:
 
 - One adapter per job board source: Greenhouse, Lever, and Ashby, under `functions/jobDiscovery/adapters`.
-- One standard output shape enforced by `functions/jobDiscovery/normalizedJob.js`. Every adapter must produce the same fields: source platform, company name and identifier, external job id, title, location, remote status, employment type, department, apply and source urls, posted date, and description text. A `contentHash` field is computed from those fields, so identical jobs can be recognised.
+- One standard output shape enforced by `functions/jobDiscovery/normalizedJob.js`. Every adapter must produce the same fields: source platform, company name and identifier, external job id, title, location, remote status, employment type, department, apply and source urls, posted date, and description text. A `contentHash` field is computed from those fields except the posted date, so a republished job keeps the same fingerprint.
 - Posting-date meaning differs by source and is preserved, not blended. Greenhouse uses first published. Lever uses created time. Ashby uses last published, so a republished Ashby job shows a newer date. The Ashby adapter copies the payload's `publishedAt` field as-is. Reading it as last-published comes from Ashby's documentation and project notes, not from code enforcement.
 - Text cleanup helpers live in `functions/jobDiscovery/text.js`.
 - Fixtures for each board live under `functions/jobDiscovery/__fixtures__`. Tests replay those fixtures. No test makes a network call.
@@ -197,7 +197,7 @@ The boundary that matters most: paid model access has exactly one door, and it i
 
 - **Unit tests** run under Vitest. Files named `*.test.js` sit in `src/lib`, including tests for server code, which import the `functions` code from there. No test files sit beside the server code itself. Script tests sit in `scripts`. Server-side validation has its own tests, including agreement checks where browser and server share a rule.
 - **Browser smoke** in `scripts/smoke-test.mjs` drives the real built app with Playwright: home page, sample report, evaluator paste and edit flows, results navigation, and profile screens. It runs against the smoke build, so it proves layout and flow, not live model behavior.
-- **Firestore emulator smoke** runs only in CI. It uses admin access that bypasses the security rules, so it proves only that the server-side database client can write, read back, and delete. It does not prove the rules or the browser wiring.
+- **Firestore emulator smoke** runs in CI and can be run locally against a loopback emulator. It uses admin access that bypasses the security rules, so it proves only that the server-side database client can write, read back, and delete. It does not prove the rules or the browser wiring.
 - **Not covered by automation:** live model quality, App Check token acceptance against the deployed app, and signed-in cloud round trips. Those need a real deployed session and are verified by hand after deploys. The handoff doc records those checks.
 
 ## Decisions and tradeoffs
