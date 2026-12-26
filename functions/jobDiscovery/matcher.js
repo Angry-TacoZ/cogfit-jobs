@@ -109,7 +109,7 @@ function hasNegatedMention(text, keywordSource) {
     if (keyword.test(match[0])) return true;
   }
   const keywordWithStem = new RegExp(`\\b(?:${keywordSource})\\w*`, 'gi');
-  const copulaNegation = /\b(?:is\s+not|isn't|is\s+never)\s+(?:wanted|for\s+me)\b/i;
+  const copulaNegation = /\b(?:is\s+not|isn't|is\s+never|are\s+not|aren't|are\s+never|was\s+not|wasn't|was\s+never)\s+(?:wanted|for\s+me)\b/i;
   for (const clause of source.split(/[.;]/)) {
     const negMatch = clause.match(copulaNegation);
     if (!negMatch) continue;
@@ -119,7 +119,6 @@ function hasNegatedMention(text, keywordSource) {
     const last = kwMatches[kwMatches.length - 1];
     const intervening = before.slice(last.index + last[0].length);
     if (/\bmicromanag|supervis|step-by-step|detailed instructions/i.test(intervening)) continue;
-    if (/\band\b/i.test(intervening)) continue;
     return true;
   }
   return false;

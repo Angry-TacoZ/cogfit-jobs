@@ -328,6 +328,24 @@ describe('deterministic Ashby matcher', () => {
         'Ownership'
       )
     ).toBe(true);
+    expect(
+      matchJobs(
+        { autonomy_needs: 'Autonomy and ownership are not wanted here. Routine tasks suit me best.' },
+        [autonomyJob]
+      )
+    ).toEqual([]);
+    expect(
+      matchJobs(
+        { autonomy_needs: 'Ownership and autonomy are never wanted here. Routine tasks suit me best.' },
+        [autonomyJob]
+      )
+    ).toEqual([]);
+    expect(
+      matchJobs(
+        { autonomy_needs: 'Autonomy in research and product teams is not wanted here. Routine tasks suit me best.' },
+        [autonomyJob]
+      )
+    ).toEqual([]);
   });
 
   it('reads post-keyword negations without stem or clause-mate traps', () => {
