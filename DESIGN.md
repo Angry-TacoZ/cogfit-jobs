@@ -74,11 +74,12 @@ The frontend is a single-page app. One HTML file, `index.html`, loads `src/main.
 | `#/profile` | `src/pages/ProfileIntake.jsx` | Questionnaire, resume upload, sign-in panel, profile generation |
 | `#/evaluator` | `src/pages/JobEvaluator.jsx` | Paste a job ad, sample buttons, generate a report |
 | `#/results` | `src/pages/ResultsPage.jsx` | Scored report view, past evaluations switcher, feedback buttons |
+| `#/matches` | `src/pages/MatchesPage.jsx` | Signed-in Ashby job suggestions ranked from the saved profile; Generate report runs the live evaluation and lands on Results |
 | `#/methodology` | `src/pages/Methodology.jsx` | Plain-language explanation of the scoring approach |
 | `#/data` | `src/pages/DataNotice.jsx` | Data handling notice linked from account creation |
 | `#/admin` | `src/pages/AdminDashboard.jsx` | Admin summary of feedback, fed by a protected function |
 
-The top navigation lists only five routes: home, profile, evaluator, results, and methodology. The data notice page is reached from a footer button. The admin page has no nav button and is reached by typing its address directly.
+The top navigation lists six routes: home, profile, evaluator, matches, results, and methodology. The data notice page is reached from a footer button. The admin page has no nav button and is reached by typing its address directly.
 
 Shared building blocks live in `src/components`: buttons, score cards, section panels, the sign-in panel, and a decorative motion mark. Shared logic lives in `src/lib`: storage, inference of job title and company, profile drafting, resume handling, and the bridge to the server functions.
 
@@ -95,8 +96,9 @@ All backend entry points are callable functions in `functions/index.js`. A calla
 | `getUserEvaluations` | Loads up to 12 saved evaluations for the signed-in user | No |
 | `saveFeedback` | Saves one accuracy feedback choice for an evaluation | No |
 | `getAdminFeedbackSummary` | Summarizes feedback for admin accounts | No |
+| `findMatchingJobs` | Pulls public Ashby boards server-side and ranks suggestions from the signed-in user's profile (workstyle and cognitive signals first, no fit score) | No |
 
-Two of the seven functions call the AI model. All seven require a signed-in non-anonymous user and a valid App Check token, run one server instance at a time, and allow 256 MiB of memory. The two AI functions get a 60-second time limit. The other five get 30 seconds. Daily quotas, the model secret, and the model output cap apply only to the two AI functions. Request size limits are shared and enforced in `functions/payloadValidation.js`, which also lists every character cap. Exact per-function settings live in `functions/index.js`.
+Two of the eight functions call the AI model. All eight require a signed-in non-anonymous user and a valid App Check token, run one server instance at a time, and allow 256 MiB of memory. The two AI functions get a 60-second time limit. The other six get 30 seconds. Daily quotas, the model secret, and the model output cap apply only to the two AI functions. Request size limits are shared and enforced in `functions/payloadValidation.js`, which also lists every character cap. Exact per-function settings live in `functions/index.js`.
 
 The model name defaults to `gemini-3.6-flash` through a server-side parameter. The API key is a Firebase secret named `GEMINI_API_KEY`. It exists only on the server. Browser code never receives it, and no paid model call is made from the browser.
 
@@ -159,11 +161,11 @@ Sample reports skip steps 3 to 6. One deliberate exception to the flow above: ty
 
 Each dropdown entry is one standardized label built by `formatEvaluationLabel`: `Job title at Company - Mon D, YYYY`. The date appears only when the saved evaluation carries a valid creation time. Very long titles are cut at 80 characters and long company names at 40 characters, at a word boundary with an ellipsis, for the dropdown. A missing title shows as `Untitled role`. The full report heading is not cut.
 
-The title and company values in old entries are whatever was stored when the evaluation was created. Evaluations created before the inference improvements can therefore carry first-line guesses as their title. Browser-only copies store no job text, so those values cannot be re-derived on the client. Cloud copies do store the job ad server-side. A planned change (draft PR #54) re-derives title and company from that stored text when history loads. Until that lands, the label format is standardized but the stored values are historical.
+The title and company values in old entries are whatever was stored when the evaluation was created. Evaluations created before the inference improvements can therefore carry first-line guesses as their title. Browser-only copies store no job text, so those values cannot be re-derived on the client. Cloud copies do store the job ad server-side. PR #54 re-derives title and company from that stored text when signed-in cloud history loads, unless the stored title looks like a deliberate manual edit. Browser-only entries keep their historical values.
 
-## Job discovery: built domain, no wiring yet
+## Job discovery: Ashby wired, Greenhouse and Lever not yet
 
-The `functions/jobDiscovery` folder contains a finished translation layer and nothing that calls it:
+The `functions/jobDiscovery` folder contains the translation layer plus the Ashby path that calls it:
 
 - One adapter per job board source: Greenhouse, Lever, and Ashby, under `functions/jobDiscovery/adapters`.
 - One standard output shape enforced by `functions/jobDiscovery/normalizedJob.js`. Every adapter must produce the same fields: source platform, company name and identifier, external job id, title, location, remote status, employment type, department, apply and source urls, posted date, and description text. A `contentHash` field is computed from those fields except the posted date, so a republished job keeps the same fingerprint.
@@ -171,14 +173,14 @@ The `functions/jobDiscovery` folder contains a finished translation layer and no
 - Text cleanup helpers live in `functions/jobDiscovery/text.js`.
 - Fixtures for each board live under `functions/jobDiscovery/__fixtures__`. Tests replay those fixtures. No test makes a network call.
 
-There is no fetcher, no schedule, and no user interface for discovery on `main`. Nobody downloads board listings yet. The Ashby public endpoint needs no API key: one anonymous server-side request per company board. Wiring decisions for fetching, configuration storage, and ranking are open work, not settled design. Treat any matching or ranking behavior described elsewhere in draft work as planned until it merges (draft PR #52).
+The Ashby path is wired end to end (PR #52). `functions/jobDiscovery/ashbyFetcher.js` pulls public company boards with anonymous server-side requests (the Ashby public endpoint needs no API key), behind a short in-memory board cache and a per-user rate limit on the `findMatchingJobs` function. `companyConfig.js` lists which boards are pulled and where their job and apply links must point. `matcher.js` ranks jobs deterministically from the signed-in user's saved profile, workstyle and cognitive signals first and resume keywords only as a small tiebreaker; suggestions carry explainable reasons and cautions, never a fit score, and internal ranking points are stripped before the response leaves the server. The Matches page (`#/matches`) shows the shortlist. From a card, View job on Ashby opens the posting, and Generate report runs the existing live `evaluateJob` path on that job's own text behind a Processing overlay, then lands on Results (`src/lib/runEvaluation.js`). Greenhouse and Lever adapters still have no fetcher and no user interface. There is no schedule: boards are pulled on demand when a signed-in user opens Matches.
 
 ## Security boundaries
 
 The boundary that matters most: paid model access has exactly one door, and it is on the server.
 
 1. The Gemini API key is a server secret. Browser code never receives it. No model call originates in the browser.
-2. Both model functions require a signed-in, non-anonymous user and a valid App Check token before doing any work.
+2. Both model functions require a signed-in, non-anonymous user and a valid App Check token before doing any work. The matching function (`findMatchingJobs`) requires the same signed-in and App Check gates and never calls the model.
 3. Daily quotas cap model use per user and globally. Admin accounts can be exempted two ways, both server-side: an `admin: true` claim on the user's identity token, or the `ADMIN_EMAILS` server parameter. Admin emails are never placed in frontend code.
 4. Server validation rejects unknown request keys and oversized fields. Character caps include job description 12,000, notes 1,000, profile text 16,000, answers 18,000, and evaluation evidence 48,000.
 5. Firestore rules restrict every user to their own subtree. Usage counters deny direct client access entirely.
@@ -227,7 +229,7 @@ The boundary that matters most: paid model access has exactly one door, and it i
 | `src/components` | Shared UI pieces: buttons, score cards, panels, sign-in panel |
 | `src/lib` | Storage, job title inference, profile drafting, resume handling, report export, the server bridge, and their tests |
 | `src/data` | Sample profiles, sample jobs, sample evaluations |
-| `functions/index.js` | All seven callable functions and their limits |
+| `functions/index.js` | All eight callable functions and their limits |
 | `functions/payloadValidation.js` | Server-side request and response validation with size caps |
 | `functions/jobDiscovery` | Board adapters, the standard job shape, and text helpers |
 | `scripts` | Browser smoke test, secret scanner, and script tests |
