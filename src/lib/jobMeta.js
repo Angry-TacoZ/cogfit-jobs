@@ -23,6 +23,7 @@ const BOILERPLATE_EXACT = new Set([
   'about us',
   'about the role',
   'about the company',
+  'about the job',
   'hiring now'
 ]);
 
@@ -171,7 +172,7 @@ function findLabeled(lines, pattern, isValidValue) {
   return null;
 }
 
-const TAGLINE_LEAD = /^(join|grow|come|become|work|help|make|start|find|discover|partner|build|let|ready|looking|seeking|turn|drive|shape)\b/i;
+const TAGLINE_LEAD = /^(join|grow|come|become|work|help|make|start|find|discover|partner|build|let|ready|looking|seeking|turn|drive|shape|about)\b/i;
 
 function isTaglineTitle(text) {
   return TAGLINE_LEAD.test(text) || /\b(your|you|our|us)\b/i.test(text);
@@ -287,6 +288,17 @@ function findFallbackTitle(lines) {
   return best;
 }
 
+function findCompanyBeforeTitle(lines, titleIndex) {
+  if (titleIndex <= 0) return '';
+  const firstIndex = Math.max(0, titleIndex - 3);
+  for (let index = titleIndex - 1; index >= firstIndex; index -= 1) {
+    const aboutMatch = lines[index].match(/^about\s+(.+)$/i);
+    const candidate = cleanValue(aboutMatch ? aboutMatch[1] : lines[index]);
+    if (candidate && isCompanyCandidate(candidate)) return candidate;
+  }
+  return '';
+}
+
 function findCompanyAfterTitle(lines, titleIndex) {
   if (titleIndex < 0) return '';
   const lastIndex = Math.min(titleIndex + 3, lines.length - 1);
@@ -320,6 +332,7 @@ export function inferJobMeta(text) {
     hiringTitle?.company ||
     findAtCompany(firstLines)?.company ||
     findCompanyAfterTitle(lines, titleIndex) ||
+    findCompanyBeforeTitle(lines, titleIndex) ||
     '';
 
   return {

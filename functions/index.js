@@ -23,6 +23,7 @@ const {
   normalizeResumeEvidence,
   normalizeWorkFitProfile
 } = require('./payloadValidation');
+const { relabelEvaluation } = require('./jobMeta');
 
 const app = initializeApp();
 const db = createFirestore(app);
@@ -591,11 +592,13 @@ exports.getUserEvaluations = onCall(
         .get();
 
       evaluationSnapshot.forEach((evaluationDoc) => {
-        const stored = evaluationDoc.data()?.evaluation;
+        const docData = evaluationDoc.data();
+        const stored = docData?.evaluation;
         if (!stored) return;
         try {
+          const relabeled = relabelEvaluation(stored, docData?.jobAd);
           evaluations.push(normalizeEvaluation({
-            ...stored,
+            ...relabeled,
             id: stored.id || evaluationDoc.id,
             profile_id: stored.profile_id || profileDoc.id
           }));

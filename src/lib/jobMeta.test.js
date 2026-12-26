@@ -279,6 +279,36 @@ describe('inferJobMeta', () => {
     });
   });
 
+  it('does not take an About the job sentence as the title', () => {
+    const text = [
+      'About the job at Railbookers, we believe that the best audits start with curiosity.',
+      'Railbookers is hiring an Internal Auditor to test controls.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Railbookers'
+    });
+  });
+
+  it('reads the company from an About company header', () => {
+    const text = 'About Quantiphi\nCareers\nStaff Internal Auditor\nAudit financial records and controls.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('reads a company printed before the title', () => {
+    const text = 'Job details:\nQuantiphi\nStaff Internal Auditor\nAudit financial records and controls.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
   it('prefers a short non-keyword title over a keyword-rich bullet', () => {
     const text = [
       'UX Researcher',
