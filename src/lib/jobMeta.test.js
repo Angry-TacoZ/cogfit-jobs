@@ -279,6 +279,157 @@ describe('inferJobMeta', () => {
     });
   });
 
+  it('does not take an About the job sentence as the title', () => {
+    const text = [
+      'About the job at Railbookers, we believe that the best audits start with curiosity.',
+      'Railbookers is hiring an Internal Auditor to test controls.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Railbookers'
+    });
+  });
+
+  it('reads the company from an About company header', () => {
+    const text = 'About Quantiphi\nCareers\nStaff Internal Auditor\nAudit financial records and controls.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('reads a company printed before the title', () => {
+    const text = 'Job details:\nQuantiphi\nStaff Internal Auditor\nAudit financial records and controls.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('does not swap a company header and a plain title', () => {
+    expect(inferJobMeta('Quantiphi\nInternal Auditor\nAudit records.')).toEqual({
+      title: 'Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('does not take About us or a tagline before the title as the company', () => {
+    expect(inferJobMeta('About us\nStaff Internal Auditor\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Unknown company'
+    });
+    expect(inferJobMeta('Build Something Great\nStaff Internal Auditor\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Unknown company'
+    });
+  });
+
+  it('skips a Company label line when finding the company after the title', () => {
+    const text = 'Job Title\nStaff Internal Auditor\nCompany\nQuantiphi\nAudit records.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('reads a title after a Job Details label on the same line', () => {
+    expect(inferJobMeta('Job Details: Staff Internal Auditor\nQuantiphi\nAudit records.')).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('accepts digit-containing company names', () => {
+    expect(inferJobMeta('Internal Auditor\nMembers 1st\nAudit records.')).toEqual({
+      title: 'Internal Auditor',
+      company: 'Members 1st'
+    });
+  });
+
+  it('reads the company named inside an About the job opener', () => {
+    const text = [
+      'About the job at Railbookers, we believe that the best audits start with curiosity.',
+      'Internal Auditor',
+      'Audit records.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Railbookers'
+    });
+  });
+
+  it('finds a title after many header lines', () => {
+    const text = [
+      'Job details',
+      'Share this job',
+      'Posted 2 days ago',
+      'Remote - United States',
+      'Full-time',
+      'Apply now',
+      'Search jobs',
+      'Careers',
+      'Home',
+      'Menu',
+      'Filter',
+      'Staff Internal Auditor',
+      'Quantiphi',
+      'Audit records.'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Staff Internal Auditor',
+      company: 'Quantiphi'
+    });
+  });
+
+  it('does not let a lowercase keyword prose line steal a plain title on a tie', () => {
+    const text = 'Gardener\nAcme Corp\ndrive sales growth for the branch team daily';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Gardener',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('does not let a late keyword bullet override an early title', () => {
+    const text = [
+      'Teller',
+      'Acme Corp',
+      'Job details',
+      'Share this job',
+      'Posted 2 days ago',
+      'Remote - United States',
+      'Apply now',
+      'Search jobs',
+      'Careers',
+      'Home',
+      'Menu',
+      'Filter',
+      'Full-time',
+      'Grow your career - Brightpath',
+      'Experience with data pipelines and SQL dashboards for everyone'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Teller',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('does not read a place opener as the company', () => {
+    const text = 'Austin Texas is home to great audits.\nInternal Auditor\nAudit records.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Internal Auditor',
+      company: 'Unknown company'
+    });
+  });
+
   it('prefers a short non-keyword title over a keyword-rich bullet', () => {
     const text = [
       'UX Researcher',

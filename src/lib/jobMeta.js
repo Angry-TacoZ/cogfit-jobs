@@ -1,4 +1,4 @@
-const TITLE_KEYWORDS = /\b(?:engineer|developer|manager|designer|analyst|specialist|lead|scientist|consultant|coordinator|administrator|technician|writer|strategist|architect|director|associate|principal|staff|senior|junior|software|platform|data|support|sales|operations|product|marketing|customer|quality|program|project|business|security|cloud|recruiter|teacher|nurse|chef|driver|representative|agent|researcher|barista|pharmacist|electrician|accountant|cook|cashier|clerk|mechanic|plumber|therapist|counselor|librarian|paralegal|bookkeeper|receptionist|hygienist|custodian|janitor|salesperson|broker)\b|human resources/i;
+const TITLE_KEYWORDS = /\b(?:engineer|developer|manager|designer|analyst|specialist|lead|scientist|consultant|coordinator|administrator|technician|writer|strategist|architect|director|associate|principal|staff|senior|junior|software|platform|data|support|sales|operations|product|marketing|customer|quality|program|project|business|security|cloud|recruiter|teacher|nurse|chef|driver|representative|agent|auditor|researcher|barista|pharmacist|electrician|accountant|cook|cashier|clerk|mechanic|plumber|therapist|counselor|librarian|paralegal|bookkeeper|receptionist|hygienist|custodian|janitor|salesperson|broker)\b|human resources/i;
 
 const BOILERPLATE_TEXT = /(cookies?|cookie preferences|do not sell|your privacy|privacy (?:policy|choices)|terms of (?:use|service)|sign in|log in|subscribe|share this|apply now|job description|job details|search results|posted (?:\d|today|yesterday)|\d+\s+(?:days?|hours?) ago)/i;
 
@@ -23,7 +23,11 @@ const BOILERPLATE_EXACT = new Set([
   'about us',
   'about the role',
   'about the company',
-  'hiring now'
+  'about the job',
+  'hiring now',
+  'company',
+  'employer',
+  'search jobs'
 ]);
 
 const SALARY_TEXT = /\$\s*\d|salary|per hour|per year|per annum/i;
@@ -121,9 +125,12 @@ function isCompanyCandidate(text) {
   if (/https?:\/\/|www\./i.test(candidate) || SALARY_TEXT.test(candidate)) return false;
 
   const words = candidate.split(/\s+/);
-  if (words.length === 1) return true;
+  if (words.length === 1) {
+    return !/^(us|our|the|it|its|this|that)$/i.test(candidate);
+  }
   return words.every((word) =>
-    /^[A-Z][A-Za-z.'-]*$/.test(word) ||
+    /^[A-Z][A-Za-z0-9.'-]*$/.test(word) ||
+    /^[A-Za-z]*\d[A-Za-z0-9.'-]*$/.test(word) ||
     /^[A-Z0-9]{2,}$/.test(word) ||
     COMPANY_CONNECTORS.has(word.toLowerCase())
   );
@@ -171,7 +178,7 @@ function findLabeled(lines, pattern, isValidValue) {
   return null;
 }
 
-const TAGLINE_LEAD = /^(join|grow|come|become|work|help|make|start|find|discover|partner|build|let|ready|looking|seeking|turn|drive|shape)\b/i;
+const TAGLINE_LEAD = /^(join|grow|come|become|work|help|make|start|find|discover|partner|build|let|ready|looking|seeking|turn|drive|shape|about)\b/i;
 
 function isTaglineTitle(text) {
   return TAGLINE_LEAD.test(text) || /\b(your|you|our|us)\b/i.test(text);
@@ -269,22 +276,67 @@ function findAtCompany(lines) {
 
 function stripTitleAnnotations(line) {
   return line
-    .replace(/^(?:job description|posted today|posted|job title|title|role|position|company)\s*[:\-–—]\s*/i, '')
+    .replace(/^(?:job description|job details|posted today|posted|job title|title|role|position|company)\s*[:\-–—]\s*/i, '')
     .replace(/\s*\((?:[^)]*\$[^)]*|[^)]*\bsalary\b[^)]*)\)\s*$/i, '')
     .trim();
 }
 
 function findFallbackTitle(lines) {
   let best = null;
-  lines.forEach((line, index) => {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (LATER_JOBS_HEADER.test(line)) break;
     const candidate = stripTitleAnnotations(line);
-    if (!isTitleCandidate(candidate)) return;
+    if (!isTitleCandidate(candidate)) continue;
     const score = scoreTitleCandidate(candidate);
-    if (!best || score > best.score) {
+    const winsTie =
+      best &&
+      score === best.score &&
+      /^[A-Z]/.test(candidate) &&
+      TITLE_KEYWORDS.test(candidate) &&
+      !TITLE_KEYWORDS.test(best.title);
+    if (!best || score > best.score || winsTie) {
       best = { title: cleanValue(candidate), index, score };
     }
-  });
+  }
   return best;
+}
+
+function findCompanyBeforeTitle(lines, titleIndex) {
+  if (titleIndex <= 0) return '';
+  const firstIndex = Math.max(0, titleIndex - 5);
+  for (let index = titleIndex - 1; index >= firstIndex; index -= 1) {
+    const aboutMatch = lines[index].match(/^about\s+(.+)$/i);
+    const candidate = cleanValue(aboutMatch ? aboutMatch[1] : lines[index]);
+    if (candidate && !isTaglineTitle(candidate) && isCompanyCandidate(candidate)) return candidate;
+  }
+  return '';
+}
+
+function findOpenerCompany(lines) {
+  for (const line of lines.slice(0, 5)) {
+    if (/^about\b/i.test(line)) {
+      const atMatch = line.match(/\bat\s+([A-Z][A-Za-z0-9.'-]*(?:\s+(?:[A-Z]|\d)[A-Za-z0-9.'-]*){0,4})/);
+      if (atMatch) {
+        const candidate = cleanValue(atMatch[1]);
+        if (candidate && isCompanyCandidate(candidate)) return candidate;
+      }
+    }
+    const subjectMatch = line.match(
+      /^([A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,2})\s+is\s+(?:dedicated|hiring|looking|committed|proud|excited|seeking)\b/
+    );
+    if (subjectMatch) {
+      const candidate = cleanValue(subjectMatch[1]);
+      if (
+        candidate &&
+        !/^(about|our|the|this|that|we)\b/i.test(candidate) &&
+        isCompanyCandidate(candidate)
+      ) {
+        return candidate;
+      }
+    }
+  }
+  return '';
 }
 
 function findCompanyAfterTitle(lines, titleIndex) {
@@ -308,7 +360,17 @@ export function inferJobMeta(text) {
   const labeledCompany = findLabeled(headLines, COMPANY_LABEL, isLabeledCompanyValue);
   const splitTitle = findSplitTitle(firstLines);
   const hiringTitle = findHiringTitle(firstLines);
-  const fallbackTitle = findFallbackTitle(firstLines);
+  const earlyFallbackTitle = findFallbackTitle(firstLines);
+  const lateFallbackRaw = findFallbackTitle(lines.slice(10, 20));
+  const lateFallbackTitle = lateFallbackRaw
+    ? { ...lateFallbackRaw, index: lateFallbackRaw.index + 10 }
+    : null;
+  const fallbackTitle =
+    !earlyFallbackTitle
+      ? lateFallbackTitle
+      : lateFallbackTitle && lateFallbackTitle.score > earlyFallbackTitle.score + 2
+        ? lateFallbackTitle
+        : earlyFallbackTitle;
 
   const titleSource = labeledTitle || splitTitle || hiringTitle || fallbackTitle;
   const title = titleSource?.value || titleSource?.title || '';
@@ -320,6 +382,8 @@ export function inferJobMeta(text) {
     hiringTitle?.company ||
     findAtCompany(firstLines)?.company ||
     findCompanyAfterTitle(lines, titleIndex) ||
+    findCompanyBeforeTitle(lines, titleIndex) ||
+    findOpenerCompany(lines) ||
     '';
 
   return {
