@@ -93,6 +93,10 @@ async function runSmokeTest() {
   try {
     await page.goto(`${baseUrl}/#/home`, { waitUntil: 'networkidle' });
     await assertVisibleText(page, 'h1', 'CogFit Jobs');
+    if (!(await page.getByRole('button', { name: 'Sign in', exact: true }).isVisible())) {
+      throw new Error('Expected a Sign in button on the home page while signed out');
+    }
+    await assertVisibleText(page, 'body', 'Build my work-fit profile');
 
     await page.getByRole('button', { name: /Try sample job ad/i }).click();
     await page.waitForURL(/#\/evaluator/, { timeout: 5_000 });
