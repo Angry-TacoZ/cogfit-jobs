@@ -1,6 +1,6 @@
-const TITLE_KEYWORDS = /\b(?:engineer|developer|manager|designer|analyst|specialist|lead|scientist|consultant|coordinator|administrator|technician|writer|strategist|architect|director|associate|principal|staff|senior|junior|software|platform|data|support|sales|operations|product|marketing|customer|quality|program|project|business|security|cloud|recruiter|teacher|nurse|chef|driver|representative|agent)\b|human resources/i;
+const TITLE_KEYWORDS = /\b(?:engineer|developer|manager|designer|analyst|specialist|lead|scientist|consultant|coordinator|administrator|technician|writer|strategist|architect|director|associate|principal|staff|senior|junior|software|platform|data|support|sales|operations|product|marketing|customer|quality|program|project|business|security|cloud|recruiter|teacher|nurse|chef|driver|representative|agent|researcher|barista|pharmacist|electrician|accountant|cook|cashier|clerk|mechanic|plumber|therapist|counselor|librarian|paralegal|bookkeeper|receptionist|hygienist|custodian|janitor|salesperson|broker)\b|human resources/i;
 
-const BOILERPLATE_TEXT = /(cookies?|privacy policy|terms of (?:use|service)|sign in|log in|subscribe|share this|apply now|job description|job details|search results|posted (?:\d|today|yesterday)|\d+\s+(?:days?|hours?) ago)/i;
+const BOILERPLATE_TEXT = /(cookies?|cookie preferences|do not sell|your privacy|privacy (?:policy|choices)|terms of (?:use|service)|sign in|log in|subscribe|share this|apply now|job description|job details|search results|posted (?:\d|today|yesterday)|\d+\s+(?:days?|hours?) ago)/i;
 
 const BOILERPLATE_EXACT = new Set([
   'jobs',
@@ -28,6 +28,41 @@ const BOILERPLATE_EXACT = new Set([
 
 const SALARY_TEXT = /\$\s*\d|salary|per hour|per year|per annum/i;
 
+const EMPLOYMENT_OR_LOCATION_EXACT = new Set([
+  'full-time',
+  'part-time',
+  'full time',
+  'part time',
+  'remote',
+  'hybrid',
+  'on-site',
+  'onsite',
+  'remote (us)',
+  'remote (usa)',
+  'remote-first',
+  'remote first',
+  'contract',
+  'temporary',
+  'temp',
+  'permanent',
+  'internship',
+  'intern',
+  'entry level',
+  'entry-level'
+]);
+
+const GENERIC_COMPANY_EXACT = new Set([
+  'our team',
+  'the team',
+  'our company',
+  'the company',
+  'our growing team',
+  'our group',
+  'the group'
+]);
+
+const COMPANY_CONNECTORS = new Set(['of', 'the', 'and', '&', 'for', 'de']);
+
 function cleanLine(line) {
   return String(line || '')
     .replace(/\s+/g, ' ')
@@ -51,10 +86,15 @@ function isBoilerplate(text) {
   return BOILERPLATE_EXACT.has(key) || BOILERPLATE_TEXT.test(text) || /^back to\b/i.test(text);
 }
 
+function isEmploymentOrLocation(text) {
+  const key = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  return EMPLOYMENT_OR_LOCATION_EXACT.has(key) || GENERIC_COMPANY_EXACT.has(key);
+}
+
 function isLocationOnly(text) {
   return (
-    /^(remote|hybrid|on-?site|onsite)(?:\s*[-–—·|].*)?$/i.test(text) ||
-    /^[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,3},\s*(?:[A-Z]{2}|[A-Z][a-z]+)$/.test(text) ||
+    /^(remote|hybrid|on-?site|onsite)(?:\s*\(.*\))?(?:\s*[-–—·|].*)?$/i.test(text) ||
+    /^[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,3},\s*(?:[A-Z]{2}|[A-Z][a-z]+)(?:\s+[A-Z][A-Za-z.'-]+){0,2}(?:\s+[-–—·|].*)?$/.test(text) ||
     /^(united states|usa|u\.s\.a\.?)$/i.test(text)
   );
 }
@@ -75,16 +115,35 @@ function isTitleCandidate(text) {
 
 function isCompanyCandidate(text) {
   const candidate = cleanLine(text);
+  if (candidate.length < 2 || candidate.length > 80 || wordCount(candidate) > 6) return false;
+  if (candidate.endsWith('.')) return false;
+  if (isBoilerplate(candidate) || isLocationOnly(candidate) || isEmploymentOrLocation(candidate)) return false;
+  if (/https?:\/\/|www\./i.test(candidate) || SALARY_TEXT.test(candidate)) return false;
+
+  const words = candidate.split(/\s+/);
+  if (words.length === 1) return true;
+  return words.every((word) =>
+    /^[A-Z][A-Za-z.'-]*$/.test(word) ||
+    /^[A-Z0-9]{2,}$/.test(word) ||
+    COMPANY_CONNECTORS.has(word.toLowerCase())
+  );
+}
+
+function isLabeledCompanyValue(text) {
+  const candidate = cleanLine(text);
+  if (candidate.length < 2 || candidate.length > 80 || wordCount(candidate) > 6) return false;
+  if (candidate.endsWith('.')) return false;
+  if (isBoilerplate(candidate) || isLocationOnly(candidate) || isEmploymentOrLocation(candidate)) return false;
+  return !/https?:\/\/|www\./i.test(candidate) && !SALARY_TEXT.test(candidate);
+}
+
+function isLabeledTitleValue(text) {
+  const candidate = cleanLine(text);
   return (
-    candidate.length >= 2 &&
-    candidate.length <= 80 &&
-    wordCount(candidate) <= 6 &&
-    !candidate.endsWith('.') &&
-    /^[A-Z]/.test(candidate) &&
-    !/https?:\/\/|www\./i.test(candidate) &&
-    !isBoilerplate(candidate) &&
-    !isLocationOnly(candidate) &&
-    !SALARY_TEXT.test(candidate)
+    candidate.length >= 3 &&
+    candidate.length <= 90 &&
+    wordCount(candidate) <= 12 &&
+    !/https?:\/\/|www\./i.test(candidate)
   );
 }
 
@@ -97,17 +156,32 @@ function scoreTitleCandidate(text) {
   return score;
 }
 
-const TITLE_LABEL = /^(?:(?:job\s+)?title|role|position)\s*:\s*(.+)$/i;
-const COMPANY_LABEL = /^(?:company(?:\s+name)?|employer|organization|organisation)\s*:\s*(.+)$/i;
+const TITLE_LABEL = /^(?:job\s+title|position\s+title|title|role|position)(?:\s*:\s*|\s+[-–—]\s+)(.+)$/i;
+const COMPANY_LABEL = /^(?:company(?:\s+name)?|employer(?:\s+name)?|organization|organisation)(?:\s*:\s*|\s+[-–—]\s+)(.+)$/i;
+const LATER_JOBS_HEADER = /^(similar jobs|related jobs|more jobs|other openings|you may also like)\b/i;
 
-function findLabeled(lines, pattern) {
+function findLabeled(lines, pattern, isValidValue) {
   for (let index = 0; index < lines.length; index += 1) {
+    if (LATER_JOBS_HEADER.test(lines[index])) break;
     const match = lines[index].match(pattern);
     if (!match) continue;
     const value = cleanValue(match[1]);
-    if (value) return { value, index };
+    if (value && isValidValue(value)) return { value, index };
   }
   return null;
+}
+
+const TAGLINE_LEAD = /^(join|grow|come|become|work|help|make|start|find|discover|partner|build|let|ready|looking|seeking|turn|drive|shape)\b/i;
+
+function isTaglineTitle(text) {
+  return TAGLINE_LEAD.test(text) || /\b(your|you|our|us)\b/i.test(text);
+}
+
+function isLabelLikeTitle(text) {
+  return (
+    /^(?:job\s+title|position\s+title|title|role|position|company|employer)\s*[:\-–—]?$/i.test(text) ||
+    text.endsWith(':')
+  );
 }
 
 function findSplitTitle(lines) {
@@ -116,16 +190,41 @@ function findSplitTitle(lines) {
     if (!match) continue;
     const title = cleanValue(match[1]);
     const company = cleanValue(match[2]);
-    if (wordCount(title) >= 2 && isTitleCandidate(title) && isCompanyCandidate(company)) {
-      return { title, company, index };
-    }
+    if (isTaglineTitle(title) || isLabelLikeTitle(title)) continue;
+    if (!isTitleCandidate(title)) continue;
+    const strongEnough = scoreTitleCandidate(title) >= 4 || (index === 0 && wordCount(title) <= 5);
+    if (!strongEnough) continue;
+    return { title, company: isCompanyCandidate(company) ? company : '', index };
   }
   return null;
 }
 
+function splitHiringCut(raw) {
+  let cutIndex = raw.length;
+  const toPattern = /\s+to\s+/gi;
+  let match;
+  while ((match = toPattern.exec(raw)) !== null) {
+    const nextChar = raw[toPattern.lastIndex];
+    if (nextChar && nextChar >= 'a' && nextChar <= 'z') {
+      cutIndex = Math.min(cutIndex, match.index);
+      break;
+    }
+  }
+  const markerIndex = raw.search(/\s+(?:for our\s+|for the\s+|in our\s+|today\b|now\b)/i);
+  if (markerIndex >= 0) cutIndex = Math.min(cutIndex, markerIndex);
+  return raw.slice(0, cutIndex);
+}
+
 function cleanHiringTitle(raw) {
-  const cut = raw.split(/\s+(?:to\s+|for our\s+|for the\s+|in our\s+|today\b|now\b)/i)[0];
-  const title = cleanValue(cut);
+  let cut = splitHiringCut(raw);
+  const sentenceIndex = cut.search(/\.\s+[A-Z]/);
+  if (sentenceIndex > 0) {
+    const before = cut.slice(0, sentenceIndex);
+    if (!/\b(?:Sr|Dr|Mr|Mrs|Ms|Jr|St|U\.S|U\.A)$/i.test(before)) {
+      cut = before;
+    }
+  }
+  const title = cleanValue(cut).replace(/^(?:a|an|the)\s+/i, '');
   return isTitleCandidate(title) ? title : '';
 }
 
@@ -136,8 +235,14 @@ function findHiringTitle(lines) {
     if (companyMatch) {
       const company = cleanValue(companyMatch[1]);
       const title = cleanHiringTitle(companyMatch[2]);
-      if (title && wordCount(company) <= 4 && isCompanyCandidate(company)) {
-        return { title, company, index };
+      if (title) {
+        const genericSubject =
+          /^(our|the|this|that|we)\b/i.test(company) ||
+          GENERIC_COMPANY_EXACT.has(company.toLowerCase());
+        if (!genericSubject && wordCount(company) <= 4 && isCompanyCandidate(company)) {
+          return { title, company, index };
+        }
+        return { title, company: '', index };
       }
       continue;
     }
@@ -162,13 +267,21 @@ function findAtCompany(lines) {
   return null;
 }
 
+function stripTitleAnnotations(line) {
+  return line
+    .replace(/^(?:job description|posted today|posted|job title|title|role|position|company)\s*[:\-–—]\s*/i, '')
+    .replace(/\s*\((?:[^)]*\$[^)]*|[^)]*\bsalary\b[^)]*)\)\s*$/i, '')
+    .trim();
+}
+
 function findFallbackTitle(lines) {
   let best = null;
   lines.forEach((line, index) => {
-    if (!isTitleCandidate(line)) return;
-    const score = scoreTitleCandidate(line);
+    const candidate = stripTitleAnnotations(line);
+    if (!isTitleCandidate(candidate)) return;
+    const score = scoreTitleCandidate(candidate);
     if (!best || score > best.score) {
-      best = { title: cleanValue(line), index, score };
+      best = { title: cleanValue(candidate), index, score };
     }
   });
   return best;
@@ -191,8 +304,8 @@ export function inferJobMeta(text) {
   const headLines = lines.slice(0, 40);
   const firstLines = lines.slice(0, 10);
 
-  const labeledTitle = findLabeled(headLines, TITLE_LABEL);
-  const labeledCompany = findLabeled(headLines, COMPANY_LABEL);
+  const labeledTitle = findLabeled(headLines, TITLE_LABEL, isLabeledTitleValue);
+  const labeledCompany = findLabeled(headLines, COMPANY_LABEL, isLabeledCompanyValue);
   const splitTitle = findSplitTitle(firstLines);
   const hiringTitle = findHiringTitle(firstLines);
   const fallbackTitle = findFallbackTitle(firstLines);
@@ -216,6 +329,7 @@ export function inferJobMeta(text) {
 }
 
 const LABEL_TITLE_MAX_LENGTH = 80;
+const LABEL_COMPANY_MAX_LENGTH = 40;
 
 function cleanLabelPart(value) {
   return String(value || '')
@@ -234,12 +348,17 @@ function truncateLabelPart(text, maxLength) {
 
 export function formatEvaluationLabel(evaluation) {
   let title = cleanLabelPart(evaluation?.jobTitle);
-  const company = cleanLabelPart(evaluation?.company) || 'Unknown company';
+  let company = cleanLabelPart(evaluation?.company) || 'Unknown company';
 
-  if (title.toLowerCase().endsWith(` at ${company.toLowerCase()}`)) {
-    title = title.slice(0, title.length - company.length - 4).trim();
+  for (const separator of [' at ', ' - ', ' – ', ' — ', ' | ']) {
+    const suffix = `${separator}${company.toLowerCase()}`;
+    if (title.toLowerCase().endsWith(suffix)) {
+      title = title.slice(0, title.length - suffix.length).trim();
+      break;
+    }
   }
   title = truncateLabelPart(title, LABEL_TITLE_MAX_LENGTH) || 'Untitled role';
+  company = truncateLabelPart(company, LABEL_COMPANY_MAX_LENGTH);
 
   const base = `${title} at ${company}`;
   const createdTime = Date.parse(evaluation?.createdAt || '');

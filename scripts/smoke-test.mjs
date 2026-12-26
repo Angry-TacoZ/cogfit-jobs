@@ -98,6 +98,49 @@ async function runSmokeTest() {
     await page.waitForURL(/#\/evaluator/, { timeout: 5_000 });
     await assertVisibleText(page, 'h1', 'Evaluate a job ad');
 
+    const titleInput = page.getByRole('textbox', { name: 'Job title', exact: true });
+    const companyInput = page.getByRole('textbox', { name: 'Company', exact: true });
+    const adInput = page.getByRole('textbox', { name: 'Paste the full job ad', exact: true });
+    const assertInputValue = async (locator, expected, label) => {
+      const actual = await locator.inputValue();
+      if (actual !== expected) {
+        throw new Error(`Expected ${label} to be "${expected}", got "${actual}"`);
+      }
+    };
+
+    if ((await titleInput.getAttribute('maxlength')) !== '160') {
+      throw new Error('Expected Job title input to have maxlength 160');
+    }
+    await adInput.fill([
+      'We use cookies to improve your experience on this site.',
+      'Posted 2 days ago',
+      'Job Title: Senior Data Engineer',
+      'Company: Acme Corp',
+      'Build data pipelines and warehouse models for operations teams.'
+    ].join('\n'));
+    await page.getByRole('button', { name: /Reset title and company from pasted text/ }).click();
+    await assertInputValue(titleInput, 'Senior Data Engineer', 'Job title after reset');
+    await assertInputValue(companyInput, 'Acme Corp', 'Company after reset');
+
+    await companyInput.fill('Acme Corp Edited');
+    await adInput.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('.');
+    await assertInputValue(companyInput, 'Acme Corp Edited', 'manually edited Company');
+
+    await page.getByRole('button', { name: /Reset title and company from pasted text/ }).click();
+    await assertInputValue(companyInput, 'Acme Corp', 'Company after second reset');
+
+    await page.getByRole('button', { name: /Mixed fit/ }).click();
+    await assertInputValue(titleInput, 'Senior Data Platform Engineer', 'sample Job title');
+    await assertVisibleText(page, 'div', 'Sample report ready');
+    await titleInput.fill('Edited Title');
+    if (await page.getByText(/Sample report ready/).isVisible()) {
+      throw new Error('Expected sample banner to disappear after manual title edit');
+    }
+    await assertVisibleText(page, 'div', 'Sample mode is off');
+    await page.getByRole('button', { name: /Strong fit/ }).click();
+
     await page.getByRole('button', { name: /Generate scored report/i }).click();
     await page.waitForURL(/#\/results/, { timeout: 5_000 });
     await assertVisibleText(page, 'h1', 'AI Enablement / Forward Deployed AI Engineer');

@@ -141,6 +141,157 @@ describe('inferJobMeta', () => {
       company: 'Unknown company'
     });
   });
+
+  it('does not treat a tagline split as title and company', () => {
+    const text = 'Join our team at Acme Corp\nSenior Data Engineer\nBuild pipelines.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Senior Data Engineer',
+      company: 'Unknown company'
+    });
+  });
+
+  it('does not let a later prose split override the first-line title', () => {
+    const text = 'Senior Data Engineer\nPartner with managers at Bright Co\nBuild pipelines.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Senior Data Engineer',
+      company: 'Unknown company'
+    });
+  });
+
+  it('reads dash-separated label lines', () => {
+    const text = 'Job Title - Senior Data Engineer\nCompany - Acme Corp\nBuild pipelines.';
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Senior Data Engineer',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('splits one-word titles and digit or lowercase company names', () => {
+    expect(inferJobMeta('Barista at Blue Bottle Coffee\nServe drinks.')).toEqual({
+      title: 'Barista',
+      company: 'Blue Bottle Coffee'
+    });
+    expect(inferJobMeta('Senior Engineer at 3M\nBuild platforms.')).toEqual({
+      title: 'Senior Engineer',
+      company: '3M'
+    });
+    expect(inferJobMeta('Senior Engineer at atlassian\nBuild platforms.')).toEqual({
+      title: 'Senior Engineer',
+      company: 'atlassian'
+    });
+  });
+
+  it('rejects employment types and locations as split companies', () => {
+    expect(inferJobMeta('Data Analyst - Full-time\nBuild reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Unknown company'
+    });
+    expect(inferJobMeta('Program Manager | Remote (US)\nRun programs.')).toEqual({
+      title: 'Program Manager',
+      company: 'Unknown company'
+    });
+  });
+
+  it('rejects locations and employment types under the title as the company', () => {
+    expect(inferJobMeta('Data Analyst\nRemote, United States\nAcme Corp\nBuild reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Acme Corp'
+    });
+    expect(inferJobMeta('Data Analyst\nChicago, IL - Hybrid\nAcme Corp\nBuild reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Acme Corp'
+    });
+    expect(inferJobMeta('Data Analyst\nFull-time\nAcme Corp\nBuild reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('ignores generic hiring subjects as the company', () => {
+    expect(inferJobMeta('Our growing team is hiring a Data Analyst to build reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Unknown company'
+    });
+  });
+
+  it('cuts hiring titles at sentence boundaries and strips retained articles', () => {
+    expect(inferJobMeta('Acme Corp is hiring a Senior Analyst. Join our growing team today.')).toEqual({
+      title: 'Senior Analyst',
+      company: 'Acme Corp'
+    });
+    expect(inferJobMeta("We're hiring for a Support Specialist to answer chats.")).toEqual({
+      title: 'Support Specialist',
+      company: 'Unknown company'
+    });
+  });
+
+  it('keeps titles that contain the word to', () => {
+    expect(inferJobMeta("We're hiring a Return to Work Coordinator to help clients.")).toEqual({
+      title: 'Return to Work Coordinator',
+      company: 'Unknown company'
+    });
+  });
+
+  it('strips a salary annotation from a title line', () => {
+    expect(inferJobMeta('Senior Engineer ($120,000 per year)\nAcme Corp\nBuild platforms.')).toEqual({
+      title: 'Senior Engineer',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('reads a title after a Job Description label', () => {
+    expect(inferJobMeta('Job Description: Senior Data Engineer\nAcme Corp\nBuild pipelines.')).toEqual({
+      title: 'Senior Data Engineer',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('stops labeled-value search at similar-jobs sections', () => {
+    const text = [
+      'Data Analyst',
+      'Acme Corp',
+      'Build reports for teams.',
+      'Similar jobs',
+      'Title: Principal Engineer',
+      'Company: OtherCo'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'Data Analyst',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('rejects a location written as the labeled company', () => {
+    expect(inferJobMeta('Title: Data Analyst\nCompany: Remote\nBuild reports.')).toEqual({
+      title: 'Data Analyst',
+      company: 'Unknown company'
+    });
+  });
+
+  it('reads Position Title and Employer Name labels', () => {
+    expect(inferJobMeta('Position Title: Senior Data Engineer\nEmployer Name: Acme Corp\nBuild pipelines.')).toEqual({
+      title: 'Senior Data Engineer',
+      company: 'Acme Corp'
+    });
+  });
+
+  it('prefers a short non-keyword title over a keyword-rich bullet', () => {
+    const text = [
+      'UX Researcher',
+      'Acme Corp',
+      "What you'll do",
+      'Experience with data pipelines and SQL dashboards'
+    ].join('\n');
+
+    expect(inferJobMeta(text)).toEqual({
+      title: 'UX Researcher',
+      company: 'Acme Corp'
+    });
+  });
 });
 
 describe('formatEvaluationLabel', () => {
@@ -182,6 +333,25 @@ describe('formatEvaluationLabel', () => {
     });
 
     expect(label).toBe('Senior Data Engineer at Acme Corp');
+  });
+
+  it('does not repeat the company after a hyphen', () => {
+    const label = formatEvaluationLabel({
+      jobTitle: 'Senior Engineer - Acme',
+      company: 'Acme',
+      createdAt: '2026-01-02T00:00:00.000Z'
+    });
+
+    expect(label).toBe('Senior Engineer at Acme - Jan 2, 2026');
+  });
+
+  it('truncates a very long company in the label', () => {
+    const label = formatEvaluationLabel({
+      jobTitle: 'Engineer',
+      company: Array(10).fill('Word').join(' ')
+    });
+
+    expect(label).toBe(`Engineer at ${'Word '.repeat(7)}Word\u2026`);
   });
 
   it('truncates a very long title at a word boundary', () => {

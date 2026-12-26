@@ -135,7 +135,7 @@ export default function ResultsPage({ go }) {
         )}
       </div>
       {historyStatus && <div className="error">{historyStatus}</div>}
-      {copied && <div className="success">{copied}</div>}
+      {copied && <div className="success" role="status">{copied}</div>}
       <section className={`recommendation ${evaluation.decision.toLowerCase()}`}>
         <strong>{evaluation.decision}</strong>
         <p>{evaluation.overallRecommendation}</p>

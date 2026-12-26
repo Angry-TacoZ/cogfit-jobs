@@ -25,6 +25,17 @@ function combinedJobText(job) {
 }
 
 export default function JobEvaluator({ go }) {
+  const [metaEdited, setMetaEdited] = useState(() => {
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('cogfit.pendingJob') || 'null');
+      return {
+        title: Boolean(pending?.title),
+        company: Boolean(pending?.company)
+      };
+    } catch {
+      return { title: false, company: false };
+    }
+  });
   const [job, setJob] = useState(() => {
     const pending = sessionStorage.getItem('cogfit.pendingJob');
     if (!pending) return emptyJob;
@@ -49,31 +60,51 @@ export default function JobEvaluator({ go }) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [metaEdited, setMetaEdited] = useState({ title: false, company: false });
+  const [metaNotice, setMetaNotice] = useState('');
   const profile = loadGeneratedProfile();
   const answers = loadProfileAnswers();
   const resumeEvidence = loadResumeEvidence();
 
+  const leaveSampleMode = () => {
+    if (sampleId) {
+      setMetaNotice('Sample mode is off. This will run as a custom ad with a live evaluation.');
+    }
+    setSampleId('');
+  };
+
   const updatePastedAd = (value) => {
+    const flags = value.trim() ? metaEdited : { title: false, company: false };
+    if (!value.trim()) setMetaEdited(flags);
     const meta = inferJobMeta(value);
     setJob((current) => ({
-      title: metaEdited.title ? current.title : meta.title,
-      company: metaEdited.company ? current.company : meta.company,
+      title: flags.title ? current.title : meta.title,
+      company: flags.company ? current.company : meta.company,
       description: value,
       notes: ''
     }));
-    setSampleId('');
+    leaveSampleMode();
   };
 
   const updateMetaField = (field, value) => {
     setMetaEdited((current) => ({ ...current, [field]: true }));
     setJob((current) => ({ ...current, [field]: value }));
-    setSampleId('');
+    leaveSampleMode();
+  };
+
+  const resetMetaFromText = () => {
+    const meta = inferJobMeta(job.description);
+    setMetaEdited({ title: false, company: false });
+    setJob((current) => ({ ...current, title: meta.title, company: meta.company }));
+    leaveSampleMode();
   };
 
   const loadSample = (sample) => {
     setSampleId(sample.id);
-    setMetaEdited({ title: false, company: false });
+    setMetaNotice('');
+    setMetaEdited({
+      title: Boolean(sample.title),
+      company: Boolean(sample.company)
+    });
     setJob({
       title: sample.title,
       company: sample.company,
@@ -95,6 +126,7 @@ export default function JobEvaluator({ go }) {
     if (sampleId && sampleEvaluations[sampleId]) {
       saveEvaluation({
         ...sampleEvaluations[sampleId],
+        createdAt: new Date().toISOString(),
         id: `${sampleEvaluations[sampleId].id}-${Date.now()}`
       });
       go('results');
@@ -112,8 +144,8 @@ export default function JobEvaluator({ go }) {
       };
       const jobToEvaluate = {
         ...job,
-        title: job.title.trim() || 'Pasted job ad',
-        company: job.company.trim() || 'Unknown company'
+        title: job.title.trim().slice(0, 160) || 'Pasted job ad',
+        company: job.company.trim().slice(0, 160) || 'Unknown company'
       };
       const evaluation = await llmAdapter.evaluateJob(evidence, jobToEvaluate);
       saveEvaluation(evaluation);
@@ -131,6 +163,8 @@ export default function JobEvaluator({ go }) {
     }
   };
 
+  const metaIsManual = metaEdited.title || metaEdited.company;
+
   return (
     <div className="page">
       <div className="page-heading">
@@ -146,7 +180,8 @@ export default function JobEvaluator({ go }) {
           <Button key={sample.id} variant="secondary" onClick={() => loadSample(sample)}>{sample.label}: {sample.title}</Button>
         ))}
       </div>
-      {sampleId && <div className="success">Sample report ready. Click Generate scored report to view it without signing in.</div>}
+      {sampleId && <div className="success" role="status">Sample report ready. Click Generate scored report to view it without signing in.</div>}
+      {!sampleId && metaNotice && <div className="success" role="status">{metaNotice}</div>}
       {error && <div className="error">{error}</div>}
       <section className="form-panel">
         <div className="two-col wide">
@@ -154,6 +189,8 @@ export default function JobEvaluator({ go }) {
             <span>Job title</span>
             <input
               type="text"
+              maxLength={160}
+              aria-describedby="job-meta-hint"
               value={job.title}
               onChange={(event) => updateMetaField('title', event.target.value)}
               placeholder="Example: Senior Data Engineer"
@@ -163,19 +200,29 @@ export default function JobEvaluator({ go }) {
             <span>Company</span>
             <input
               type="text"
+              maxLength={160}
+              aria-describedby="job-meta-hint"
               value={job.company}
               onChange={(event) => updateMetaField('company', event.target.value)}
               placeholder="Example: Acme Corp"
             />
           </label>
         </div>
-        <p className="hint-text wide">
-          Title and company are guessed from the pasted text below. Fix them here if the guess is wrong. They are saved with the report and shown in Past evaluations.
+        <p className="hint-text wide" id="job-meta-hint">
+          {metaIsManual
+            ? 'Title and company were set by you or by a sample. They will not auto-update while you type. Use the reset button to guess again from the pasted text. Empty fields fall back to Pasted job ad and Unknown company.'
+            : 'Title and company are guessed from the pasted text below. Fix them here if the guess is wrong. They are saved with the report and shown in Past evaluations.'}
         </p>
+        {metaIsManual && (
+          <div className="wide">
+            <Button variant="secondary" onClick={resetMetaFromText}>Reset title and company from pasted text</Button>
+          </div>
+        )}
         <label className="field wide">
           <span>Paste the full job ad</span>
           <textarea
             rows={18}
+            aria-describedby="job-meta-hint"
             value={job.description}
             onChange={(event) => updatePastedAd(event.target.value)}
             placeholder="Paste the title, company, responsibilities, requirements, compensation, location, and any notes about why you are interested."
