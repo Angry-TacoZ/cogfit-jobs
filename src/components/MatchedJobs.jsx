@@ -71,7 +71,8 @@ export default function MatchedJobs({ profile, onSelectJob }) {
               suggestion.location,
               suggestion.employmentType,
               suggestion.department,
-              formatDate(suggestion.datePosted)
+              formatDate(suggestion.datePosted),
+              suggestion.descriptionTruncated ? 'Description shortened for the report' : null
             ].filter(Boolean);
             return (
               <article className="matched-job-card" key={`${suggestion.sourceUrl || suggestion.title}-${suggestion.title}`}>

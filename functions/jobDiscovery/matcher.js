@@ -10,9 +10,10 @@
 //   workstyle signals are worth 4 to 8 points each and negative signals
 //   demote by 6 to 10 points with a visible caution reason.
 // - Resume/tools keyword overlap is a tiebreaker only: RESUME_POINTS_CAP
-//   limits it to 6 points, against roughly 47 points of possible positive
-//   workstyle signal, so resume overlap can never outweigh a workstyle
-//   match (about 11% of a strong workstyle match, well under one quarter).
+//   limits it to 6 points, against at most 55 points of positive workstyle
+//   signal (measured with an everything-matches profile and job), so resume
+//   overlap can never outweigh a workstyle match (about 11% of a maximal
+//   workstyle match, well under one quarter).
 // - A job needs at least one positive workstyle signal to be suggested.
 //   Resume overlap alone never creates a suggestion.
 // - Missing profile fields simply produce fewer signals and reasons.
@@ -101,15 +102,22 @@ function averageSystemsScore(profile) {
 }
 
 function hasNegatedMention(text, keywordSource) {
-  const negation = /\b(?:do not|don't|doesn't|does not|not|no|without|never|dislikes?|avoid\w*|hates?)\b[^.]{0,60}/i;
-  const match = String(text || '').match(negation);
-  if (!match) return false;
-  return new RegExp(`\\b(?:${keywordSource})`, 'i').test(match[0]);
+  const source = String(text || '');
+  const keyword = new RegExp(`\\b(?:${keywordSource})`, 'i');
+  const negationPattern = /\b(?:do not|don't|doesn't|does not|not|no|without|never|dislikes?|avoid\w*|hates?)\b[^.,;]{0,60}/gi;
+  for (const match of source.matchAll(negationPattern)) {
+    if (keyword.test(match[0])) return true;
+  }
+  const postNegation = new RegExp(
+    `\\b(?:${keywordSource})\\b[^.,;]{0,40}\\b(?:is not|isn't|not wanted|not for me|avoid\\w*)\\b`,
+    'i'
+  );
+  return postNegation.test(source);
 }
 
 function deriveProfileSignals(profile) {
   const autonomyText = [asText(profile.autonomy_needs), asText(profile.energizers), asText(profile.preferred_problem_structure)].join(' ').toLowerCase();
-  const commText = [asText(profile.communication_preferences), asText(profile.interaction_limits)].join(' ').toLowerCase();
+  const commText = asText(profile.communication_preferences).toLowerCase();
   const interactionText = [asText(profile.interaction_limits), asText(profile.drainers)].join(' ').toLowerCase();
   const problemText = [asText(profile.preferred_problem_structure), asText(profile.energizers)].join(' ').toLowerCase();
   const drainerText = [asText(profile.drainers), asText(profile.negative_fit_patterns), asText(profile.hidden_costs)].join(' ').toLowerCase();
@@ -117,14 +125,20 @@ function deriveProfileSignals(profile) {
   const constraintsText = asText(profile.constraints).toLowerCase();
   const systemsAverage = averageSystemsScore(profile);
 
+  const preferSupervised =
+    /(prefer|want|like|love|enjoy)\w*[^.]{0,40}(closely supervised|micromanag|detailed instructions|step-by-step)/i.test(autonomyText) &&
+    !hasNegatedMention(autonomyText, 'micromanag|closely supervised|detailed instructions|step-by-step');
   const wantsAutonomy =
     /\bautonom|ownership|\bown\b|independent|self-directed|decision ?rights|micromanag/.test(autonomyText) &&
     !hasNegatedMention(autonomyText, 'autonom|ownership|independent|own|self-directed') &&
-    !/(prefer|want|like|love|enjoy)\w*[^.]{0,40}(closely supervised|micromanag|detailed instructions|step-by-step)/i.test(autonomyText);
+    !preferSupervised;
+  const preferLive =
+    /(prefer|like|love|enjoy)\w*[^.]{0,40}(live|phone|meetings|calls)/i.test(commText) &&
+    !hasNegatedMention(commText, 'live|phone|meeting|call');
   const prefersAsync =
     /\basync|written|writing|documentation|documented/.test(commText) &&
     !hasNegatedMention(commText, 'async|written|writing|documentation') &&
-    !/(prefer|like|love|enjoy)\w*[^.]{0,40}(live|phone|meetings|calls)/i.test(commText);
+    !preferLive;
   const highLiveTolerance =
     /(high|good|great|strong) tolerance[^.]{0,50}(live|phone|meeting|queue|call)/i.test(interactionText) ||
     /(enjoy|tolerate|like|love)\w*[^.]{0,40}(meetings|calls|queues|phone)/i.test(interactionText);
@@ -171,7 +185,6 @@ function wordTokens(text) {
 function phraseMatchesJob(phrase, jobText, { requireAllTokens = false } = {}) {
   const normalizedPhrase = String(phrase || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (!normalizedPhrase) return false;
-  if (jobText.includes(normalizedPhrase)) return true;
   const tokens = significantTokens(normalizedPhrase).filter((token) => token.length >= 4);
   if (!tokens.length) return false;
   if (requireAllTokens) {
@@ -179,6 +192,7 @@ function phraseMatchesJob(phrase, jobText, { requireAllTokens = false } = {}) {
       new RegExp(`(?<![a-z0-9])${escapeRegExp(token)}(?![a-z0-9])`).test(jobText)
     );
   }
+  if (jobText.includes(normalizedPhrase)) return true;
   // Energizer/drainer phrases need proximity evidence: every significant
   // token must appear within one small window of words, so scattered
   // substrings across a long description cannot fabricate a match.
@@ -239,8 +253,13 @@ function scoreWorkstyle(profileSignals, profile, jobText, reasons, cautions) {
     addMatch(WEIGHTS.collaborationMatch, 'Collaboration signals match the teamwork patterns in your profile.');
   }
   if (profileSignals.systemsOriented) {
-    const matchedSystems = JOB_SIGNALS.systemsSignals.filter((pattern) => pattern.test(jobText)).length;
-    if (matchedSystems >= 2) {
+    const matchedIndexes = JOB_SIGNALS.systemsSignals
+      .map((pattern, index) => (pattern.test(jobText) ? index : -1))
+      .filter((index) => index >= 0);
+    const matchedGroups = new Set(
+      matchedIndexes.map((index) => (index === 4 || index === 5 ? 'process' : String(index)))
+    );
+    if (matchedGroups.size >= 2) {
       addMatch(WEIGHTS.systemsMatch, 'Systems, workflow, or root-cause signals match your systems thinking evidence.');
     }
   }
@@ -305,7 +324,7 @@ function jobTextFor(job) {
     asText(job.location),
     asText(job.employmentType),
     asText(job.remoteStatus),
-    asText(job.description)
+    asText(job.description).slice(0, 20000)
   ].join('\n').toLowerCase();
 }
 

@@ -19,8 +19,9 @@ async function readJsonWithCap(response, maxBytes) {
   if (!response.body || typeof response.body.getReader !== 'function') {
     try {
       return await response.json();
-    } catch {
-      throw new Error('Ashby board returned invalid JSON');
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      throw new Error('Ashby board returned invalid JSON', { cause: error });
     }
   }
   const reader = response.body.getReader();
@@ -64,12 +65,13 @@ async function fetchBoard(board, fetchImpl, timeoutMs, maxResponseBytes) {
     const listedPayload = payload && Array.isArray(payload.jobs)
       ? {
           jobs: payload.jobs.filter((item) =>
-            !item || typeof item !== 'object' || (item.isListed !== false && item.isListed !== 'false')
+            !item || typeof item !== 'object' || String(item.isListed).toLowerCase() !== 'false'
           )
         }
       : payload;
     const normalized = normalizeAshbyPayload(board, listedPayload);
     const warnings = normalized.warnings.map((warning) => `${board.companyIdentifier}: ${warning}`);
+    const expectedHost = board.sourceHost || ASHBY_SOURCE_HOST;
     const ashbyJobs = [];
     for (const job of normalized.jobs) {
       let hostname = '';
@@ -78,9 +80,17 @@ async function fetchBoard(board, fetchImpl, timeoutMs, maxResponseBytes) {
       } catch {
         hostname = '';
       }
-      if (hostname !== ASHBY_SOURCE_HOST) {
+      if (hostname !== expectedHost) {
         warnings.push(`${board.companyIdentifier}: skipped job with non-Ashby source URL`);
         continue;
+      }
+      try {
+        const applyHost = new URL(job.applyUrl).hostname;
+        if (applyHost && applyHost !== expectedHost && job.applyUrl !== job.sourceUrl) {
+          job.applyUrl = job.sourceUrl;
+        }
+      } catch {
+        job.applyUrl = job.sourceUrl;
       }
       ashbyJobs.push(job);
     }

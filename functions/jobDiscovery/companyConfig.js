@@ -8,6 +8,9 @@
 // To add a board, append one entry:
 //   { companyName: 'Example Co', companyIdentifier: 'ExampleCo' }
 // where companyIdentifier is the job-board path segment for that company.
+// Boards on a custom domain add sourceHost, for example:
+//   { companyName: 'Example Co', companyIdentifier: 'ExampleCo', sourceHost: 'careers.example.com' }
+// Listings whose source URL is not on the board host are skipped.
 // The list is capped at MAX_ASHBY_BOARDS boards per request (enforced in
 // ashbyFetcher.js) to bound outbound requests and response size.
 const MAX_ASHBY_BOARDS = 5;

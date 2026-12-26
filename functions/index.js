@@ -727,6 +727,11 @@ const matchRateByUser = new Map();
 
 function assertMatchRateLimit(uid) {
   const now = Date.now();
+  if (matchRateByUser.size > 100) {
+    for (const [key, hits] of matchRateByUser) {
+      if (!hits.some((ts) => now - ts < MATCH_RATE_WINDOW_MS)) matchRateByUser.delete(key);
+    }
+  }
   const recent = (matchRateByUser.get(uid) || []).filter((ts) => now - ts < MATCH_RATE_WINDOW_MS);
   if (recent.length >= MATCH_RATE_LIMIT) {
     throw new HttpsError('resource-exhausted', 'Matching job searches are rate limited. Try again in a few minutes.');
@@ -741,8 +746,10 @@ async function fetchBoardsCached() {
     return cachedBoardResult;
   }
   const fetched = await fetchAshbyBoards();
-  cachedBoardResult = fetched;
-  cachedBoardAt = now;
+  if (fetched.jobs.length > 0 || fetched.errors.length === 0) {
+    cachedBoardResult = fetched;
+    cachedBoardAt = now;
+  }
   return fetched;
 }
 

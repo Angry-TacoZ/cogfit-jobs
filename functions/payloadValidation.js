@@ -502,14 +502,11 @@ function normalizeMatchingProfile(profile) {
       : lenientText(source.constraints, 1200);
   }
 
-  const systemsSource = source.systems_thinking_score;
-  if (systemsSource !== undefined && systemsSource !== null && !isPlainObject(systemsSource)) {
-    fail('systems_thinking_score must be an object.');
-  }
+  const systemsObject = isPlainObject(source.systems_thinking_score) ? source.systems_thinking_score : {};
   normalized.systems_thinking_score = Object.fromEntries(
     Object.keys(systemsThinkingSchema.properties).map((key) => [
       key,
-      clampInteger(systemsSource?.[key], 0, 5)
+      clampInteger(systemsObject[key], 0, 5)
     ])
   );
   normalized.confidence_score = clampInteger(source.confidence_score, 0, 100);

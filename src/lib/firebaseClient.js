@@ -166,6 +166,7 @@ export async function callFindMatchingJobs(profile) {
     return {
       suggestions: Array.isArray(response.data?.suggestions) ? response.data.suggestions : [],
       errors: Array.isArray(response.data?.errors) ? response.data.errors : [],
+      warnings: Array.isArray(response.data?.warnings) ? response.data.warnings : [],
       assumptions: Array.isArray(response.data?.assumptions) ? response.data.assumptions : []
     };
   });

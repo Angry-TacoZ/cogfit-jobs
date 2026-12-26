@@ -246,6 +246,66 @@ describe('deterministic Ashby matcher', () => {
     expect(matchJobs(profile, [makeJob({ description: desc120 })])).toHaveLength(1);
   });
 
+  it('reads negated and qualified preference phrasings per clause', () => {
+    const autonomyJob = makeJob({
+      description: 'You will own end-to-end outcomes with full autonomy and independent decision rights. '.repeat(2)
+    });
+    const asyncJob = makeJob({
+      description: 'Asynchronous written updates and documentation-first communication. '.repeat(3)
+    });
+    const deepJob = makeJob({
+      description: 'Deep focus blocks and heads-down time for focused work. '.repeat(3)
+    });
+    const ambiguityJob = makeJob({
+      description: 'Ambiguous problems with open-ended undefined scope. '.repeat(3)
+    });
+    const reasonIncludes = (suggestions, text) =>
+      suggestions.some((suggestion) => suggestion.reasons.some((reason) => reason.includes(text)));
+
+    expect(
+      reasonIncludes(
+        matchJobs({ autonomy_needs: 'Not micromanaged; thrives on autonomy, ownership, and independent work.' }, [autonomyJob]),
+        'Ownership'
+      )
+    ).toBe(true);
+    expect(
+      matchJobs({ autonomy_needs: 'Ownership is not for me; step-by-step guidance is best' }, [autonomyJob])
+    ).toEqual([]);
+    expect(
+      reasonIncludes(
+        matchJobs({ autonomy_needs: 'Does not want micromanagement. Needs autonomy and ownership.' }, [autonomyJob]),
+        'Ownership'
+      )
+    ).toBe(true);
+    expect(
+      reasonIncludes(
+        matchJobs(
+          {
+            communication_preferences: ['asynchronous written updates'],
+            interaction_limits: 'Enjoys meetings and live discussions.'
+          },
+          [asyncJob]
+        ),
+        'Asynchronous'
+      )
+    ).toBe(true);
+    expect(
+      reasonIncludes(
+        matchJobs({ communication_preferences: ['Prefers asynchronous written updates, not live meetings'] }, [asyncJob]),
+        'Asynchronous'
+      )
+    ).toBe(true);
+    expect(
+      reasonIncludes(matchJobs({ energizers: ['not shallow work; deep focus blocks energize me'] }, [deepJob]), 'deep individual work')
+    ).toBe(true);
+    expect(
+      reasonIncludes(
+        matchJobs({ preferred_problem_structure: 'No rigid structure needed; ambiguous problems suit me' }, [ambiguityJob]),
+        'Ambigu'
+      )
+    ).toBe(true);
+  });
+
   it('ranks by workstyle points before resume tiebreaker points', () => {
     const ambiguityProfile = {
       ...profile,
@@ -420,6 +480,7 @@ describe('Ashby fetcher', () => {
     const fetchImpl = async () => fakeResponse({
       jobs: [
         ashbyPayloadJob({ id: 'listed-1', isListed: 'false', jobUrl: 'https://jobs.ashbyhq.com/Ashby/listed-1' }),
+        ashbyPayloadJob({ id: 'listed-2', isListed: 'False', jobUrl: 'https://jobs.ashbyhq.com/Ashby/listed-2' }),
         ashbyPayloadJob({ id: 'evil-1', jobUrl: 'https://evil.example/Ashby/evil-1', applyUrl: 'https://evil.example/apply' }),
         ashbyPayloadJob({ id: 'good-1', jobUrl: 'https://jobs.ashbyhq.com/Ashby/good-1' })
       ]
@@ -429,6 +490,21 @@ describe('Ashby fetcher', () => {
 
     expect(result.jobs.map((job) => job.externalJobId)).toEqual(['good-1']);
     expect(result.warnings.some((warning) => warning.includes('non-Ashby'))).toBe(true);
+  });
+
+  it('labels an abort from the json fallback as a timeout', async () => {
+    const abortError = new Error('aborted');
+    abortError.name = 'AbortError';
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => { throw abortError; }
+    });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl });
+
+    expect(result.jobs).toEqual([]);
+    expect(result.errors[0].message).toContain('timed out');
   });
 
   it('warns when the per-board job slice truncates results', async () => {
@@ -489,5 +565,18 @@ describe('matching profile validation', () => {
     expect(normalized.energizers).toEqual([]);
     expect(normalized.tools_and_skills).toEqual(['Python', 'SQL']);
     expect(normalized.autonomy_needs).toBe('');
+  });
+
+  it('defaults a non-object systems score to zeros instead of failing', () => {
+    const normalized = normalizeMatchingProfile({ systems_thinking_score: 'x' });
+
+    expect(normalized.systems_thinking_score).toEqual({
+      root_cause_depth: 0,
+      system_mapping: 0,
+      pattern_recognition: 0,
+      failure_mode_awareness: 0,
+      improvement_drive: 0,
+      abstraction_ability: 0
+    });
   });
 });

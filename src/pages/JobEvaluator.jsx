@@ -228,6 +228,7 @@ export default function JobEvaluator({ go }) {
             placeholder="Paste the title, company, responsibilities, requirements, compensation, location, and any notes about why you are interested."
           />
         </label>
+        {job.notes && <p className="hint-text wide">{job.notes}</p>}
         <div className="wide">
           <Button onClick={evaluate} disabled={loading}>{loading ? 'Evaluating...' : 'Generate scored report'}</Button>
         </div>
