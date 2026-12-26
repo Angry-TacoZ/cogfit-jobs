@@ -19,8 +19,8 @@ their boards and ranking fairly is buildable, in stages.
 - Public per-board endpoint, no API key:
   `GET https://api.ashbyhq.com/posting-api/job-board/<slug>`
 - Adding `?includeCompensation=true` returns structured salary
-  (`compensation.summaryComponents[]` with min/max value, currency, interval).
-  This is the best salary data of any board system we surveyed.
+  (`compensation.summaryComponents[]` with min/max value, `currencyCode`,
+  and interval).
 - Listings carry `isListed`; unlisted entries must be filtered out.
 - Board source/apply URLs must stay pinned to the board host. Custom-domain
   boards need an explicit `sourceHost` in config. Our fetcher already enforces
@@ -32,7 +32,7 @@ Terminology used below: a **slug** is the company board name. **Pull-on-demand**
 means boards are downloaded at the moment a user opens Matches. A **pool**
 means jobs downloaded on a schedule into storage, then searched from storage.
 
-## 3. What CogFit does today
+## 3. What CogFit does today (as of 2026-12-26)
 
 - `functions/jobDiscovery/companyConfig.js` lists exactly one board: Ashby
   itself. `MAX_ASHBY_BOARDS = 5` caps boards per pull (our own safety setting,
@@ -44,7 +44,9 @@ means jobs downloaded on a schedule into storage, then searched from storage.
   user profile first (max 55 positive workstyle points), resume keywords as a
   tiebreaker capped at 6 points. Internal points are stripped before the
   response. Suggestions carry reasons and cautions, never a score.
-- Nothing is stored. Each Matches visit re-pulls, re-ranks, discards.
+- Nothing is stored persistently. Board payloads are cached in memory for
+  5 minutes on a warm instance; ranking re-runs on every call and results
+  are discarded after the response.
 - Greenhouse and Lever translator adapters exist in `jobDiscovery/` but have
   no fetcher wired. Only Ashby is connected.
 
@@ -67,6 +69,9 @@ Combined candidate pool: 5,151 boards. Caveats:
   retailer first in the Lever file). "Largest first" is a poor selection rule.
 - Nothing ships from these files without our own live verification: call each
   board's API, confirm jobs return, record fresh counts.
+- The CSV files themselves are not committed to this repo. They are working
+  inputs supplied on 2026-12-26 and held outside git pending the verification
+  pass in section 7.
 
 ## 5. External projects assessed
 
@@ -171,9 +176,16 @@ Access dates: 2026-12-26. Licence and status were read in each repository.
   retrieves. Application-form data is out of scope (Matches links out to
   apply). Two concepts are worth keeping: the salary-tier shape to design
   around if pay display is ever added, and name-to-slug resolve as a
-  registry-building helper (our live probe does this job with counts).
+  registry-building helper (the section 7 verification probe does this job
+  with counts).
 
 ## 6. Architecture options for CogFit
+
+Boundary note: `AGENTS.md` still carries an MVP rule against scraping and
+job-board integrations. PR #52 already crossed it for configured Ashby boards
+with James's approval. Stage A and Stage B expand that integration, so each
+needs his explicit approval. This section is options analysis, not an accepted
+roadmap.
 
 ### Stage A: curated subset, pull-on-demand (small PR)
 
@@ -182,9 +194,9 @@ Access dates: 2026-12-26. Licence and status were read in each repository.
   `MAX_ASHBY_BOARDS` to fit, with fetcher timeouts and the 30-second function
   limit in mind. Wire the Lever fetcher if Lever boards are included
   (translator already exists).
-- Fixes "only Ashby-the-company" quickly. No storage, no schedule. Pull cost
-  per Matches tap grows linearly with board count, softened by the existing
-  5-minute cache.
+- Fixes "only Ashby-the-company" quickly. No storage, no schedule. Download
+  bytes and request count grow with board count (fetches run in parallel,
+  each with its own timeout), softened by the existing 5-minute cache.
 
 ### Stage B: registry plus scheduled pool (larger PR, needs design note first)
 
@@ -205,26 +217,31 @@ Components:
 
 Costs and risks, stated plainly:
 
-- **Download volume.** 5,151 boards is roughly hundreds of megabytes per pull
-  cycle. Daily is manageable; hourly is a real bill. Start with hundreds of
-  boards, measure, then grow. The open-jobs shutdown (section 5.2) is the
-  cautionary tale at 65,000-site scale.
+- **Download volume.** The full candidate pool is 5,192 boards (5,151 from
+  the CSVs plus 41 from section 5.4). Even at an illustrative 50 KB average
+  payload, one full cycle is roughly 250 MB of downloads. Daily is
+  manageable; hourly is a real bill. Start with hundreds of boards, measure,
+  then grow. The open-jobs shutdown (section 5.2) is the cautionary tale at
+  65,000-site scale.
 - **Staleness.** Pool jobs age until the next pull. A card can point at a
   just-closed posting. The apply link remains the source of truth.
 - **Read cost per tap.** Running the text matcher over thousands of stored
   descriptions inside a 30-second, 256 MiB function is heavy. Mitigation:
   stamp each job with its matched signal flags at ingest time, so ranking
   reads small flags plus stored reason phrases instead of full text.
-- **Storage growth.** Descriptions up to 12,000 characters times tens of
-  thousands of jobs. Bounded by board count and cadence; needs a retention
-  rule for closed jobs.
+- **Storage growth.** The existing adapters allow descriptions up to 200,000
+  characters. The 12,000 cap applies only to the matcher suggestion copy and
+  the `evaluateJob` input. At pool scale the 200,000 bound is too loose, so
+  truncating at ingest is a design choice Stage B must make explicitly.
+  Needs a retention rule for closed jobs either way.
 
 ## 7. Recommended next steps
 
 1. **Verification pass (no site change).** Probe all candidate slugs live:
    3,455 Ashby, 1,696 Lever (EU host for the 67), plus the 41 extra Ashby
    slugs from section 5.4. Record alive/dead and fresh job counts. Read-only
-   GETs in small batches from a local script.
+   GETs in small batches from a local script. Run with an identifying user
+   agent and modest concurrency, and stop if a board pushes back.
 2. **Subset decision (James).** Pick selection criteria: volume, country,
    remote-friendliness, or mission fit. Recommendation: bring James a
    proposed starter set of about 25 to 50 boards with a reason per pick for
@@ -260,4 +277,5 @@ Costs and risks, stated plainly:
 - https://github.com/omkarcloud/ashby-scraper (MIT)
 - Supplied datasets: `companies-using-ashby.csv` (3,455 rows),
   `companies-using-lever.csv` (1,696 rows), received 2026-12-26.
-- In-repo: `DESIGN.md` pages/functions maps, `docs/HANDOFF.md` PR #52 entry.
+- In-repo: [DESIGN.md](../DESIGN.md) pages/functions maps,
+  [HANDOFF.md](../HANDOFF.md) PR #52 entry.
