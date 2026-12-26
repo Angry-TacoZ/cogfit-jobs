@@ -38,9 +38,9 @@ function normalizeAshbyPayload(company, payload) {
       remoteStatus,
       employmentType: item.employmentType,
       department: item.department || item.team,
-      description: typeof item.descriptionPlain === 'string' && item.descriptionPlain.trim()
+      description: (typeof item.descriptionPlain === 'string' && item.descriptionPlain.trim()
         ? item.descriptionPlain
-        : htmlToText(item.descriptionHtml),
+        : htmlToText(item.descriptionHtml)).slice(0, 200000),
       applyUrl: item.applyUrl,
       sourceUrl: item.jobUrl,
       datePosted: item.publishedAt

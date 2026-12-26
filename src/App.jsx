@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { BriefcaseBusiness, ClipboardCheck, Home, Info, UserRound } from 'lucide-react';
+import { BriefcaseBusiness, ClipboardCheck, Home, Info, Search, UserRound } from 'lucide-react';
 import HomePage from './pages/HomePage';
 import ProfileIntake from './pages/ProfileIntake';
 import JobEvaluator from './pages/JobEvaluator';
+import MatchesPage from './pages/MatchesPage';
 import ResultsPage from './pages/ResultsPage';
 import Methodology from './pages/Methodology';
 import DataNotice from './pages/DataNotice';
@@ -14,6 +15,7 @@ const routes = {
   home: HomePage,
   profile: ProfileIntake,
   evaluator: JobEvaluator,
+  matches: MatchesPage,
   results: ResultsPage,
   methodology: Methodology,
   data: DataNotice,
@@ -24,6 +26,7 @@ const nav = [
   ['home', 'Home', Home],
   ['profile', 'Profile', UserRound],
   ['evaluator', 'Evaluator', BriefcaseBusiness],
+  ['matches', 'Matches', Search],
   ['results', 'Results', ClipboardCheck],
   ['methodology', 'Methodology', Info]
 ];

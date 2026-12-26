@@ -195,6 +195,23 @@ async function runSmokeTest() {
     await page.getByRole('button', { name: /Replace resume evidence/i }).click();
     await assertVisibleText(page, 'h1', 'Create your profile from a resume');
 
+    await page.goto(`${baseUrl}/#/matches`, { waitUntil: 'networkidle' });
+    await assertVisibleText(page, 'h1', 'Jobs that match your workstyle');
+    if (!(await page.getByRole('heading', { name: 'Suggested Ashby jobs' }).isVisible())) {
+      throw new Error('Expected the Suggested Ashby jobs heading on the matches page');
+    }
+    const findJobsButton = page.getByRole('button', { name: /Find jobs that match my profile/i });
+    if ((await findJobsButton.count()) !== 1 || !(await findJobsButton.isVisible())) {
+      throw new Error('Expected the Ashby match finder button on the matches page');
+    }
+    if (!(await page.getByRole('button', { name: 'Sign in', exact: true }).isVisible())) {
+      throw new Error('Expected the sign-in panel on the matches page while signed out');
+    }
+    await page.goto(`${baseUrl}/#/evaluator`, { waitUntil: 'networkidle' });
+    if ((await page.getByRole('button', { name: /Find jobs that match my profile/i }).count()) !== 0) {
+      throw new Error('Expected the match finder only on the matches page, not the evaluator page');
+    }
+
     if (browserErrors.length > 0) {
       throw new Error(`Browser errors detected:\n${browserErrors.join('\n')}`);
     }

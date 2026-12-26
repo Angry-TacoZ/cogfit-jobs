@@ -455,6 +455,65 @@ function normalizeEvaluation(evaluation) {
   return normalized;
 }
 
+// Lenient profile normalizer for deterministic job matching.
+//
+// Choice: narrow equivalent of normalizeWorkFitProfile, not the strict
+// validator itself. Evaluation requires a complete profile, but matching
+// must degrade gracefully on partial profiles: missing fields yield fewer
+// signals and reasons, never fabricated matches and never a hard failure
+// for an otherwise usable profile. Size caps mirror the strict profile
+// limits (shared array limits, 16000 character payload cap); overlong
+// items are truncated and unknown fields are dropped instead of rejected.
+function lenientStringArray(value, maxItems, field, maxItemLength = 800) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .slice(0, maxItems)
+    .map((item) => (typeof item === 'string' ? item.trim().slice(0, maxItemLength) : ''))
+    .filter(Boolean);
+}
+
+function lenientText(value, maxLength) {
+  if (value === undefined || value === null) return '';
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLength);
+}
+
+function clampInteger(value, min, max, fallback = 0) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function normalizeMatchingProfile(profile) {
+  const source = requirePlainObject(profile, 'Matching profile');
+  assertPayloadSize(source, MAX_PROFILE_CHARS, 'Matching profile payload');
+
+  const normalized = {};
+  for (const [field, maxItems] of Object.entries(profileArrayFields)) {
+    normalized[field] = lenientStringArray(source[field], maxItems, field);
+  }
+  for (const field of profileStringFields) {
+    normalized[field] = lenientText(source[field], 1200);
+  }
+
+  if (source.constraints !== undefined && source.constraints !== null) {
+    normalized.constraints = Array.isArray(source.constraints)
+      ? lenientStringArray(source.constraints, 8, 'constraints')
+      : lenientText(source.constraints, 1200);
+  }
+
+  const systemsObject = isPlainObject(source.systems_thinking_score) ? source.systems_thinking_score : {};
+  normalized.systems_thinking_score = Object.fromEntries(
+    Object.keys(systemsThinkingSchema.properties).map((key) => [
+      key,
+      clampInteger(systemsObject[key], 0, 5)
+    ])
+  );
+  normalized.confidence_score = clampInteger(source.confidence_score, 0, 100);
+
+  return normalized;
+}
+
 function normalizeFeedbackPayload(data) {
   const source = requirePlainObject(data, 'Feedback payload');
   rejectUnknownKeys(source, new Set(['profileId', 'evaluationId', 'value']), 'Feedback payload');
@@ -483,6 +542,7 @@ module.exports = {
   normalizeEvaluation,
   normalizeFeedbackPayload,
   normalizeJobAd,
+  normalizeMatchingProfile,
   normalizeEvaluationEvidence,
   normalizeProfileAnswers,
   normalizeResumeEvidence,
