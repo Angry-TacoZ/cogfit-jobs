@@ -3,6 +3,7 @@ import { BriefcaseBusiness, ClipboardCheck, Home, Info, UserRound } from 'lucide
 import HomePage from './pages/HomePage';
 import ProfileIntake from './pages/ProfileIntake';
 import JobEvaluator from './pages/JobEvaluator';
+import MatchesPage from './pages/MatchesPage';
 import ResultsPage from './pages/ResultsPage';
 import Methodology from './pages/Methodology';
 import DataNotice from './pages/DataNotice';
@@ -14,6 +15,7 @@ const routes = {
   home: HomePage,
   profile: ProfileIntake,
   evaluator: JobEvaluator,
+  matches: MatchesPage,
   results: ResultsPage,
   methodology: Methodology,
   data: DataNotice,

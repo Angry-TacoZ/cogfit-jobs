@@ -38,7 +38,7 @@ export default function MatchedJobs({ profile, onSelectJob }) {
 
   return (
     <section className="form-panel matched-jobs" aria-label="Matching Ashby jobs">
-      <h2>Jobs that match your workstyle</h2>
+      <h2>Suggested Ashby jobs</h2>
       <p className="hint-text">
         Suggested from your profile workstyle signals, not a fit score. Pick a job below and generate a report to confirm fit.
       </p>

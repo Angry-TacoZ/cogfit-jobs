@@ -195,6 +195,31 @@ async function runSmokeTest() {
     await page.getByRole('button', { name: /Replace resume evidence/i }).click();
     await assertVisibleText(page, 'h1', 'Create your profile from a resume');
 
+    await page.goto(`${baseUrl}/#/matches`, { waitUntil: 'networkidle' });
+    await assertVisibleText(page, 'h1', 'Jobs that match your workstyle');
+    await assertVisibleText(page, 'h2', 'Suggested Ashby jobs');
+    const findJobsButton = page.getByRole('button', { name: /Find jobs that match my profile/i });
+    if ((await findJobsButton.count()) !== 1 || !(await findJobsButton.isVisible())) {
+      throw new Error('Expected the Ashby match finder button on the matches page');
+    }
+    await page.evaluate(() => {
+      sessionStorage.setItem('cogfit.pendingJob', JSON.stringify({
+        title: 'Matched Ashby Role',
+        company: 'Ashby',
+        description: 'Systems role with ownership and asynchronous written updates across workflow automation and root cause analysis.',
+        notes: ''
+      }));
+    });
+    await page.goto(`${baseUrl}/#/evaluator`, { waitUntil: 'networkidle' });
+    await assertInputValue(
+      page.getByRole('textbox', { name: 'Job title', exact: true }),
+      'Matched Ashby Role',
+      'matched job title prefill'
+    );
+    if ((await page.getByRole('button', { name: /Find jobs that match my profile/i }).count()) !== 0) {
+      throw new Error('Expected the match finder only on the matches page, not the evaluator page');
+    }
+
     if (browserErrors.length > 0) {
       throw new Error(`Browser errors detected:\n${browserErrors.join('\n')}`);
     }
