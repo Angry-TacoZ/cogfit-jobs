@@ -422,6 +422,75 @@ a {
   gap: 18px;
 }
 
+.matched-jobs {
+  margin-bottom: 24px;
+}
+
+.matched-jobs h2 {
+  margin-top: 0;
+}
+
+.matched-jobs-empty {
+  margin-top: 16px;
+  margin-bottom: 0;
+}
+
+.matched-jobs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.matched-job-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 18px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.matched-job-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.matched-job-company {
+  margin: 0;
+  font-weight: 700;
+}
+
+.matched-job-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.matched-job-label {
+  margin: 8px 0 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.matched-job-card ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.matched-job-cautions {
+  color: var(--warn);
+}
+
+.matched-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 10px;
+}
+
 .resume-start-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
@@ -1123,6 +1192,10 @@ ol {
   .resume-import-footer {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .matched-jobs-grid {
+    grid-template-columns: 1fr;
   }
 
   .motion-cog-briefcase {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import Button from '../components/Button';
 import AuthPanel from '../components/AuthPanel';
+import MatchedJobs from '../components/MatchedJobs';
 import { sampleJobs } from '../data/sampleJobs';
 import { sampleEvaluations } from '../data/sampleEvaluations';
 import { llmAdapter } from '../lib/llmAdapter';
@@ -98,6 +99,21 @@ export default function JobEvaluator({ go }) {
     leaveSampleMode();
   };
 
+  const selectMatchedJob = (suggestion) => {
+    if (sampleId) {
+      setMetaNotice('Sample mode is off. This will run as a custom ad with a live evaluation.');
+    }
+    setSampleId('');
+    setError('');
+    setMetaEdited({ title: true, company: true });
+    setJob({
+      title: String(suggestion?.title || '').slice(0, 160),
+      company: String(suggestion?.companyName || '').slice(0, 160),
+      description: String(suggestion?.description || ''),
+      notes: ''
+    });
+  };
+
   const loadSample = (sample) => {
     setSampleId(sample.id);
     setMetaNotice('');
@@ -183,6 +199,7 @@ export default function JobEvaluator({ go }) {
       {sampleId && <div className="success" role="status">Sample report ready. Click Generate scored report to view it without signing in.</div>}
       {!sampleId && metaNotice && <div className="success" role="status">{metaNotice}</div>}
       {error && <div className="error">{error}</div>}
+      {profile && <MatchedJobs profile={profile} onSelectJob={selectMatchedJob} />}
       <section className="form-panel">
         <div className="two-col wide">
           <label className="field">

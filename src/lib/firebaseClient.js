@@ -156,6 +156,21 @@ export async function callGenerateProfile(answers, draftProfile, resumeEvidence 
   });
 }
 
+export async function callFindMatchingJobs(profile) {
+  return runProtectedCall('Ashby job matching', async () => {
+    await startAppCheck();
+    await requireCurrentUser('finding matching jobs');
+    const functions = getFunctions(await getFirebaseApp(), 'us-central1');
+    const findMatchingJobs = httpsCallable(functions, 'findMatchingJobs');
+    const response = await findMatchingJobs({ profile });
+    return {
+      suggestions: Array.isArray(response.data?.suggestions) ? response.data.suggestions : [],
+      errors: Array.isArray(response.data?.errors) ? response.data.errors : [],
+      assumptions: Array.isArray(response.data?.assumptions) ? response.data.assumptions : []
+    };
+  });
+}
+
 export async function saveCloudProfile(profile, answers = {}, resumeEvidence = null) {
   return runProtectedCall('cloud profile save', async () => {
     await startAppCheck();

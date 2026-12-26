@@ -12,6 +12,8 @@ const {
   summarizeGeminiError
 } = require('./geminiResponse');
 const { createFirestore } = require('./firestoreClient');
+const { fetchAshbyBoards } = require('./jobDiscovery/ashbyFetcher');
+const { matchJobs } = require('./jobDiscovery/matcher');
 const {
   PayloadValidationError,
   workFitProfileSchema,
@@ -19,6 +21,7 @@ const {
   normalizeEvaluationEvidence,
   normalizeFeedbackPayload,
   normalizeJobAd,
+  normalizeMatchingProfile,
   normalizeProfileAnswers,
   normalizeResumeEvidence,
   normalizeWorkFitProfile
@@ -707,5 +710,62 @@ exports.evaluateJob = onCall(
         ]
       }));
     }, 'structured report');
+  }
+);
+
+// Deterministic Ashby job discovery. Same inputs always produce the same
+// shortlist: anonymous server-side GET of the public Ashby posting API,
+// then pure rules in jobDiscovery/matcher.js. No Gemini call, no Firestore
+// reads or writes, and no daily quota consumption, because no model runs.
+// The client supplies its locally stored generated profile (the same
+// profile evaluateJob receives), validated by the lenient matching
+// normalizer so partial profiles degrade to fewer reasons instead of
+// failing. Internal ranking points are stripped here: suggestions carry
+// explainable workstyle reasons and cautions only, never a fit score.
+exports.findMatchingJobs = onCall(
+  {
+    region: 'us-central1',
+    invoker: 'public',
+    enforceAppCheck: true,
+    maxInstances: 1,
+    timeoutSeconds: 30,
+    memory: '256MiB'
+  },
+  async (request) => {
+    await requireProtectedUser(request, 'Ashby job matching');
+    const profile = withPayloadValidation(() => normalizeMatchingProfile(request.data?.profile));
+
+    let fetched;
+    try {
+      fetched = await fetchAshbyBoards();
+    } catch (error) {
+      console.error('Ashby job fetch failed', error);
+      throw new HttpsError('unavailable', 'Ashby job boards could not be loaded. Try again in a few minutes.');
+    }
+
+    const suggestions = matchJobs(profile, fetched.jobs).map((suggestion) => ({
+      title: suggestion.title,
+      companyName: suggestion.companyName,
+      companyIdentifier: suggestion.companyIdentifier,
+      location: suggestion.location,
+      remoteStatus: suggestion.remoteStatus,
+      employmentType: suggestion.employmentType,
+      department: suggestion.department,
+      datePosted: suggestion.datePosted,
+      sourceUrl: suggestion.sourceUrl,
+      applyUrl: suggestion.applyUrl,
+      description: suggestion.description,
+      reasons: suggestion.reasons,
+      cautions: suggestion.cautions
+    }));
+
+    return {
+      suggestions,
+      errors: fetched.errors.slice(0, 5),
+      assumptions: [
+        'Suggestions are ranked by deterministic workstyle and cognitive signals from your profile, with resume keyword overlap as a small tiebreaker only.',
+        'This shortlist is not a fit score. Generate a report for a job to confirm fit with the live evaluator.'
+      ]
+    };
   }
 );

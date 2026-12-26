@@ -1,0 +1,323 @@
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const { fetchAshbyBoards } = require('../../functions/jobDiscovery/ashbyFetcher.js');
+const { WEIGHTS, matchJobs } = require('../../functions/jobDiscovery/matcher.js');
+const { PayloadValidationError, normalizeMatchingProfile } = require('../../functions/payloadValidation.js');
+
+const profile = {
+  target_role_families: ['AI workflow automation'],
+  strongest_evidence: ['Built a Python document tool'],
+  tools_and_skills: ['Python', 'SQL', 'Power BI'],
+  energizers: ['ambiguous problems with ownership', 'root cause analysis', 'building workflow tools'],
+  drainers: ['repetitive volume work', 'sales pressure', 'call queues', 'constant live meetings'],
+  preferred_problem_structure: 'Ambiguous problems with clear goals, constraints, and ownership.',
+  communication_preferences: ['writing', 'documentation', 'asynchronous updates'],
+  interaction_limits: 'Moderate purposeful meetings, low tolerance for high-volume phone or live customer queues.',
+  autonomy_needs: 'Needs ownership and direct context, not micromanaged task fragments.',
+  negative_fit_patterns: ['quota pressure', 'support queues without authority'],
+  hidden_costs: ['interaction load', 'repetitive context switching', 'unclear decision rights'],
+  systems_thinking_score: {
+    root_cause_depth: 5,
+    system_mapping: 5,
+    pattern_recognition: 5,
+    failure_mode_awareness: 4,
+    improvement_drive: 5,
+    abstraction_ability: 4
+  },
+  confidence_score: 88
+};
+
+function makeJob(overrides = {}) {
+  return {
+    sourcePlatform: 'ashby',
+    companyName: 'Ashby',
+    companyIdentifier: 'Ashby',
+    externalJobId: 'job-1',
+    title: 'Workflow Specialist',
+    location: 'Remote - US',
+    remoteStatus: 'remote',
+    employmentType: 'FullTime',
+    department: 'Operations',
+    description: '',
+    applyUrl: 'https://jobs.ashbyhq.com/Ashby/job-1/application',
+    sourceUrl: 'https://jobs.ashbyhq.com/Ashby/job-1',
+    datePosted: '2026-01-01T00:00:00.000Z',
+    ...overrides
+  };
+}
+
+const workstyleRichDescription = [
+  'You will own end-to-end workflow automation.',
+  'Ambiguous problems, root cause analysis of systems, clear goals.',
+  'Asynchronous written updates, deep focus blocks, flexible schedule.',
+  'Cross-functional partners and process improvement work.'
+].join(' ');
+
+describe('deterministic Ashby matcher', () => {
+  it('ranks a workstyle match above a resume-keyword-heavy job', () => {
+    const workstyleJob = makeJob({
+      externalJobId: 'workstyle-1',
+      title: 'Systems Improver',
+      description: workstyleRichDescription
+    });
+    const resumeJob = makeJob({
+      externalJobId: 'resume-1',
+      title: 'Python SQL Power BI Specialist',
+      description: 'Python SQL Power BI dashboards. Flexible schedule. You will own small tasks.'
+    });
+
+    const suggestions = matchJobs(profile, [resumeJob, workstyleJob]);
+
+    expect(suggestions.map((suggestion) => suggestion.title)).toEqual([
+      'Systems Improver',
+      'Python SQL Power BI Specialist'
+    ]);
+    const workstyleSuggestion = suggestions[0];
+    expect(workstyleSuggestion.workstylePoints).toBeGreaterThan(workstyleSuggestion.resumePoints);
+    expect(workstyleSuggestion.reasons.some((reason) => reason.includes('Ownership'))).toBe(true);
+  });
+
+  it('caps resume overlap at a small tiebreaker', () => {
+    const toolHeavyProfile = {
+      ...profile,
+      tools_and_skills: ['Python', 'SQL', 'Power BI', 'JavaScript', 'React', 'Firebase', 'Ruby', 'Java']
+    };
+    const job = makeJob({
+      description: 'You will own end-to-end tasks with asynchronous updates. Python SQL Power BI JavaScript React Firebase Ruby Java.'
+    });
+
+    const [suggestion] = matchJobs(toolHeavyProfile, [job]);
+    const maxPositiveWorkstyle = WEIGHTS.autonomyMatch + WEIGHTS.asyncMatch + WEIGHTS.ambiguityMatch
+      + WEIGHTS.structureMatch + WEIGHTS.deepWorkMatch + WEIGHTS.scheduleFlexMatch
+      + WEIGHTS.collaborationMatch + WEIGHTS.systemsMatch + WEIGHTS.energizerCap;
+
+    expect(suggestion.resumePoints).toBe(WEIGHTS.resumeCap);
+    expect(WEIGHTS.resumeCap * 4).toBeLessThanOrEqual(maxPositiveWorkstyle);
+  });
+
+  it('demotes a job with a negative signal and adds a caution', () => {
+    const cleanJob = makeJob({
+      externalJobId: 'clean-1',
+      title: 'Workflow Analyst',
+      sourceUrl: 'https://jobs.ashbyhq.com/Ashby/clean-1',
+      applyUrl: 'https://jobs.ashbyhq.com/Ashby/clean-1/application',
+      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation.'
+    });
+    const pressuredJob = makeJob({
+      externalJobId: 'pressured-1',
+      title: 'Workflow Analyst',
+      sourceUrl: 'https://jobs.ashbyhq.com/Ashby/pressured-1',
+      applyUrl: 'https://jobs.ashbyhq.com/Ashby/pressured-1/application',
+      description: 'You will own end-to-end ambiguous workflow systems work with asynchronous written documentation. Quota pressure is part of the role.'
+    });
+
+    const suggestions = matchJobs(profile, [pressuredJob, cleanJob]);
+
+    expect(suggestions).toHaveLength(2);
+    expect(suggestions[0].sourceUrl).toContain('clean-1');
+    expect(suggestions[1].sourceUrl).toContain('pressured-1');
+    expect(suggestions[1].score).toBeLessThan(suggestions[0].score);
+    expect(suggestions[1].cautions.some((caution) => caution.includes('Caution'))).toBe(true);
+    expect(suggestions[0].cautions).toEqual([]);
+  });
+
+  it('breaks score ties by newest date, then title ascending', () => {
+    const description = 'You will own end-to-end workflow automation with asynchronous documentation.';
+    const alpha = makeJob({ externalJobId: 'alpha', title: 'Alpha Role', description });
+    const beta = makeJob({ externalJobId: 'beta', title: 'Beta Role', description });
+    const gammaNewer = makeJob({
+      externalJobId: 'gamma',
+      title: 'Gamma Role',
+      description,
+      datePosted: '2026-06-01T00:00:00.000Z'
+    });
+
+    const suggestions = matchJobs(profile, [beta, gammaNewer, alpha]);
+
+    expect(suggestions.map((suggestion) => suggestion.title)).toEqual(['Gamma Role', 'Alpha Role', 'Beta Role']);
+  });
+
+  it('returns deterministic results for repeated runs on the same inputs', () => {
+    const jobs = [
+      makeJob({ externalJobId: 'one', description: workstyleRichDescription }),
+      makeJob({ externalJobId: 'two', title: 'Another Role', description: 'You will own end-to-end workflow automation with asynchronous documentation.' })
+    ];
+
+    expect(matchJobs(profile, jobs)).toEqual(matchJobs(profile, jobs));
+  });
+
+  it('caps suggestions at 10', () => {
+    const jobs = Array.from({ length: 12 }, (_, index) => makeJob({
+      externalJobId: `cap-${index}`,
+      title: `Role ${index}`,
+      description: 'You will own end-to-end workflow automation with asynchronous documentation.'
+    }));
+
+    expect(matchJobs(profile, jobs)).toHaveLength(10);
+  });
+
+  it('handles missing profile fields without fabricating matches', () => {
+    const job = makeJob({ description: workstyleRichDescription });
+
+    expect(matchJobs({}, [job])).toEqual([]);
+    expect(matchJobs(null, [job])).toEqual([]);
+    expect(matchJobs(profile, null)).toEqual([]);
+    expect(matchJobs(profile, [{}])).toEqual([]);
+    expect(matchJobs(profile, [{ title: 'Autonomy-heavy role' }])).toHaveLength(1);
+  });
+
+  it('suggests from a partial profile with fewer reasons', () => {
+    const partialProfile = { autonomy_needs: 'Needs ownership and autonomy, not micromanagement.' };
+    const job = makeJob({ description: 'You will own end-to-end outcomes independently.' });
+
+    const suggestions = matchJobs(partialProfile, [job]);
+
+    expect(suggestions).toHaveLength(1);
+    expect(suggestions[0].reasons).toHaveLength(1);
+    expect(suggestions[0].cautions).toEqual([]);
+  });
+});
+
+function ashbyPayloadJob(overrides = {}) {
+  return {
+    id: 'ashby-job-1',
+    title: 'AI Evaluation Coordinator',
+    department: 'Responsible AI',
+    team: 'Responsible AI',
+    location: 'United States',
+    employmentType: 'FullTime',
+    publishedAt: '2026-07-09T15:30:00Z',
+    isListed: true,
+    isRemote: true,
+    workplaceType: 'Remote',
+    descriptionPlain: 'Evaluation, source grounding, governance, and analytics.',
+    jobUrl: 'https://jobs.ashbyhq.com/Ashby/ashby-job-1',
+    applyUrl: 'https://jobs.ashbyhq.com/Ashby/ashby-job-1/application',
+    ...overrides
+  };
+}
+
+function fakeResponse(payload, { ok = true, status = 200 } = {}) {
+  return { ok, status, json: async () => payload };
+}
+
+const ashbyBoard = { companyName: 'Ashby', companyIdentifier: 'Ashby' };
+
+describe('Ashby fetcher', () => {
+  it('normalizes a successful board response and skips unlisted postings', async () => {
+    const fetchImpl = async () => fakeResponse({
+      jobs: [
+        ashbyPayloadJob(),
+        ashbyPayloadJob({ id: 'unlisted-1', isListed: false, jobUrl: 'https://jobs.ashbyhq.com/Ashby/unlisted-1', applyUrl: 'https://jobs.ashbyhq.com/Ashby/unlisted-1/application' }),
+        { id: 'bad-1', title: 'Missing URLs' }
+      ]
+    });
+
+    const result = await fetchAshbyBoards({ boards: [ashbyBoard], fetchImpl });
+
+    expect(result.errors).toEqual([]);
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]).toMatchObject({ externalJobId: 'ashby-job-1', remoteStatus: 'remote' });
+    expect(result.warnings).toHaveLength(1);
+  });
+
+  it('isolates a per-board HTTP failure from healthy boards', async () => {
+    const fetchImpl = async (url) => (url.includes('BrokenBoard')
+      ? fakeResponse({}, { ok: false, status: 500 })
+      : fakeResponse({ jobs: [ashbyPayloadJob()] }));
+
+    const result = await fetchAshbyBoards({
+      boards: [ashbyBoard, { companyName: 'Broken', companyIdentifier: 'BrokenBoard' }],
+      fetchImpl
+    });
+
+    expect(result.jobs).toHaveLength(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].companyIdentifier).toBe('BrokenBoard');
+    expect(result.errors[0].message).toContain('HTTP 500');
+  });
+
+  it('reports malformed payloads and invalid JSON as board errors', async () => {
+    const malformed = await fetchAshbyBoards({
+      boards: [ashbyBoard],
+      fetchImpl: async () => fakeResponse({ nope: true })
+    });
+    const invalidJson = await fetchAshbyBoards({
+      boards: [ashbyBoard],
+      fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } })
+    });
+
+    expect(malformed.jobs).toEqual([]);
+    expect(malformed.errors).toHaveLength(1);
+    expect(malformed.errors[0].message).toContain('jobs list');
+    expect(invalidJson.errors[0].message).toContain('invalid JSON');
+  });
+
+  it('dedupes jobs that appear on more than one board', async () => {
+    const fetchImpl = async () => fakeResponse({
+      jobs: [
+        ashbyPayloadJob(),
+        ashbyPayloadJob({ id: 'ashby-job-2', title: 'Second Role', jobUrl: 'https://jobs.ashbyhq.com/Ashby/ashby-job-2', applyUrl: 'https://jobs.ashbyhq.com/Ashby/ashby-job-2/application' })
+      ]
+    });
+
+    const result = await fetchAshbyBoards({
+      boards: [ashbyBoard, { companyName: 'Second', companyIdentifier: 'SecondBoard' }],
+      fetchImpl
+    });
+
+    expect(result.jobs.map((job) => job.externalJobId)).toEqual(['ashby-job-1', 'ashby-job-2']);
+  });
+
+  it('caps the board list at five requests', async () => {
+    let calls = 0;
+    const fetchImpl = async () => {
+      calls += 1;
+      return fakeResponse({ jobs: [] });
+    };
+    const boards = Array.from({ length: 7 }, (_, index) => ({
+      companyName: `Board ${index}`,
+      companyIdentifier: `Board${index}`
+    }));
+
+    await fetchAshbyBoards({ boards, fetchImpl });
+
+    expect(calls).toBe(5);
+  });
+});
+
+describe('matching profile validation', () => {
+  it('accepts partial profiles with empty defaults', () => {
+    const normalized = normalizeMatchingProfile({ autonomy_needs: 'Needs ownership.' });
+
+    expect(normalized.autonomy_needs).toBe('Needs ownership.');
+    expect(normalized.energizers).toEqual([]);
+    expect(normalized.systems_thinking_score.root_cause_depth).toBe(0);
+    expect(normalized.confidence_score).toBe(0);
+  });
+
+  it('rejects non-object and oversized profiles', () => {
+    expect(() => normalizeMatchingProfile(null)).toThrow(PayloadValidationError);
+    expect(() => normalizeMatchingProfile([])).toThrow(PayloadValidationError);
+    expect(() => normalizeMatchingProfile({
+      energizers: Array.from({ length: 10 }, () => 'x'.repeat(2000))
+    })).toThrow(PayloadValidationError);
+  });
+
+  it('caps arrays, truncates long items, clamps scores, and drops unknown fields', () => {
+    const normalized = normalizeMatchingProfile({
+      tools_and_skills: [...Array.from({ length: 24 }, (_, index) => `Tool${index}`), 'y'.repeat(900)],
+      systems_thinking_score: { root_cause_depth: 9, system_mapping: -2 },
+      confidence_score: 140,
+      unsupported_field: 'drop me'
+    });
+
+    expect(normalized.tools_and_skills).toHaveLength(20);
+    expect(normalized.systems_thinking_score.root_cause_depth).toBe(5);
+    expect(normalized.systems_thinking_score.system_mapping).toBe(0);
+    expect(normalized.confidence_score).toBe(100);
+    expect(normalized).not.toHaveProperty('unsupported_field');
+  });
+});
