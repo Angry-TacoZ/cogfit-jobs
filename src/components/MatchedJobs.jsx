@@ -14,7 +14,7 @@ function formatDate(value) {
   });
 }
 
-export default function MatchedJobs({ profile, onSelectJob }) {
+export default function MatchedJobs({ profile, onSelectJob, reportBusy = false }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -96,7 +96,9 @@ export default function MatchedJobs({ profile, onSelectJob }) {
                   </>
                 )}
                 <div className="matched-job-actions">
-                  <Button variant="secondary" onClick={() => onSelectJob(suggestion)}>Generate report for this job</Button>
+                  <Button variant="secondary" disabled={reportBusy} onClick={() => onSelectJob(suggestion)}>
+                    {reportBusy ? 'Generating...' : 'Generate report for this job'}
+                  </Button>
                   {suggestion.sourceUrl && (
                     <a href={suggestion.sourceUrl} target="_blank" rel="noreferrer">View on Ashby</a>
                   )}

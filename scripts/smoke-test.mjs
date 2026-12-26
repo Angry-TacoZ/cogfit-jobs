@@ -204,29 +204,10 @@ async function runSmokeTest() {
     if ((await findJobsButton.count()) !== 1 || !(await findJobsButton.isVisible())) {
       throw new Error('Expected the Ashby match finder button on the matches page');
     }
-    await page.evaluate(() => {
-      sessionStorage.setItem('cogfit.pendingJob', JSON.stringify({
-        title: 'Matched Ashby Role',
-        company: 'Ashby',
-        description: 'Systems role with ownership and asynchronous written updates across workflow automation and root cause analysis.',
-        notes: ''
-      }));
-    });
-    await page.goto(`${baseUrl}/#/evaluator`, { waitUntil: 'networkidle' });
-    await assertInputValue(
-      page.getByRole('textbox', { name: 'Job title', exact: true }),
-      'Matched Ashby Role',
-      'matched job title prefill'
-    );
-    await assertInputValue(
-      page.getByRole('textbox', { name: 'Company', exact: true }),
-      'Ashby',
-      'matched job company prefill'
-    );
-    const matchedDescription = await page.getByLabel('Paste the full job ad').inputValue();
-    if (!matchedDescription.startsWith('Systems role with ownership')) {
-      throw new Error(`Expected matched job description prefill, got "${matchedDescription.slice(0, 80)}"`);
+    if (!(await page.getByRole('button', { name: 'Sign in', exact: true }).isVisible())) {
+      throw new Error('Expected the sign-in panel on the matches page while signed out');
     }
+    await page.goto(`${baseUrl}/#/evaluator`, { waitUntil: 'networkidle' });
     if ((await page.getByRole('button', { name: /Find jobs that match my profile/i }).count()) !== 0) {
       throw new Error('Expected the match finder only on the matches page, not the evaluator page');
     }

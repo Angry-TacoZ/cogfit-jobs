@@ -1,9 +1,15 @@
+import { useState } from 'react';
 import AuthPanel from '../components/AuthPanel';
 import Button from '../components/Button';
 import MatchedJobs from '../components/MatchedJobs';
+import ReportLoading from '../components/ReportLoading';
+import { runJobEvaluation } from '../lib/runEvaluation';
 
 export default function MatchesPage({ go, profile }) {
-  const generateReportForJob = (suggestion) => {
+  const [generating, setGenerating] = useState(false);
+  const [reportError, setReportError] = useState('');
+
+  const generateReportForJob = async (suggestion) => {
     const notesParts = [];
     if (suggestion?.descriptionTruncated) {
       notesParts.push('Description truncated to the first 12,000 characters for this report.');
@@ -11,13 +17,20 @@ export default function MatchesPage({ go, profile }) {
     if ((suggestion?.title || '').length > 160 || (suggestion?.companyName || '').length > 160) {
       notesParts.push('Job title and company were shortened to 160 characters for this report.');
     }
-    sessionStorage.setItem('cogfit.pendingJob', JSON.stringify({
-      title: String(suggestion?.title || '').slice(0, 160),
-      company: String(suggestion?.companyName || '').slice(0, 160),
-      description: String(suggestion?.description || ''),
-      notes: notesParts.join(' ')
-    }));
-    go('evaluator');
+    setReportError('');
+    setGenerating(true);
+    try {
+      await runJobEvaluation({
+        title: String(suggestion?.title || ''),
+        company: String(suggestion?.companyName || ''),
+        description: String(suggestion?.description || ''),
+        notes: notesParts.join(' ')
+      });
+      go('results');
+    } catch (error) {
+      setReportError(error?.message || 'The report could not be generated. Your matches are still here.');
+      setGenerating(false);
+    }
   };
 
   return (
@@ -30,8 +43,9 @@ export default function MatchesPage({ go, profile }) {
         {!profile && <Button onClick={() => go('profile')}>Build profile first</Button>}
       </div>
       <AuthPanel compact />
+      {reportError && <div className="error" role="alert">{reportError}</div>}
       {profile ? (
-        <MatchedJobs profile={profile} onSelectJob={generateReportForJob} />
+        <MatchedJobs profile={profile} onSelectJob={generateReportForJob} reportBusy={generating} />
       ) : (
         <section className="form-panel">
           <p className="hint-text">
@@ -40,6 +54,7 @@ export default function MatchesPage({ go, profile }) {
           <Button onClick={() => go('profile')}>Build profile first</Button>
         </section>
       )}
+      {generating && <ReportLoading />}
     </div>
   );
 }
