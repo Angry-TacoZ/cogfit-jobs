@@ -1,8 +1,8 @@
 {
   "repository": "Angry-TacoZ/cogfit-jobs",
-  "capturedAt": "2026-12-05T14:19:54.804Z",
+  "capturedAt": "2026-12-26T17:27:15.381Z",
   "source": "GitHub Dependabot API, all pages, state=open and severity=high,critical",
-  "baseCommit": "18bdbd356ba10ca4d2e31a4f040c9c28eb4d9935",
+  "baseCommit": "2a7a498ded7eef3542ee50816cff582b76156882",
   "candidateLockfiles": [
     {
       "path": "functions/package-lock.json",
@@ -12,7 +12,7 @@
     {
       "path": "package-lock.json",
       "baseSha256": "9579d84fda1e9f0647a273ec3b8f6f9ec131aa8d237deeddab98745110eff61b",
-      "candidateSha256": "6bd95833fa09bc1516c0a268c3df2edc8da02d060fb46ba024ec4317910baa4c"
+      "candidateSha256": "9dda77ba5855f251b83614e652afb2d3f12ee1e05f8e6578a83e7449c069e353"
     }
   ],
   "method": "Compare each matching node_modules lockfile entry using npm semver; comma-separated bounds are interpreted as conjunctions. Hashes identify the exact lockfile bytes stored in Git.",
@@ -56,6 +56,9 @@
     {"advisory":"GHSA-m6qr-m48x-3xhh","alert":85,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"cross-spawn","vulnerableRange":">= 7.0.4, < 7.1.0","base":[{"path":"node_modules/cross-spawn","version":"7.0.6","affected":true}],"candidate":[{"path":"node_modules/cross-spawn","version":"7.1.2","affected":false}],"result":"outside_vulnerable_range"},
     {"advisory":"GHSA-w3gc-668g-rf8f","alert":86,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"cross-spawn","vulnerableRange":">= 7.0.0, < 7.1.1","base":[{"path":"node_modules/cross-spawn","version":"7.0.6","affected":true}],"candidate":[{"path":"node_modules/cross-spawn","version":"7.1.2","affected":false}],"result":"outside_vulnerable_range"},
     {"advisory":"GHSA-pgmr-8h6h-x8vv","alert":88,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"websocket-driver","vulnerableRange":"< 0.8.3","base":[{"path":"node_modules/websocket-driver","version":"0.7.5","affected":true}],"candidate":[{"path":"node_modules/websocket-driver","version":"0.8.3","affected":false}],"result":"outside_vulnerable_range"},
-    {"advisory":"GHSA-mxfr-rg9v-vp3c","alert":89,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"websocket-driver","vulnerableRange":"< 0.8.3","base":[{"path":"node_modules/websocket-driver","version":"0.7.5","affected":true}],"candidate":[{"path":"node_modules/websocket-driver","version":"0.8.3","affected":false}],"result":"outside_vulnerable_range"}
+    {"advisory":"GHSA-mxfr-rg9v-vp3c","alert":89,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"websocket-driver","vulnerableRange":"< 0.8.3","base":[{"path":"node_modules/websocket-driver","version":"0.7.5","affected":true}],"candidate":[{"path":"node_modules/websocket-driver","version":"0.8.3","affected":false}],"result":"outside_vulnerable_range"},
+    {"advisory":"GHSA-343g-5v7x-x325","alert":95,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"tar","vulnerableRange":"< 8.0.0","base":[{"path":"node_modules/tar","version":"7.5.22","affected":true}],"candidate":[{"path":"node_modules/tar","version":"8.0.2","affected":false}],"result":"outside_vulnerable_range"},
+    {"advisory":"GHSA-5qxq-cgm8-6j7r","alert":96,"severity":"high","sourceState":"open","manifest":"package-lock.json","package":"tar","vulnerableRange":"< 8.0.0","base":[{"path":"node_modules/tar","version":"7.5.22","affected":true}],"candidate":[{"path":"node_modules/tar","version":"8.0.2","affected":false}],"result":"outside_vulnerable_range"},
+    {"advisory":"GHSA-p4f5-76q4-ffq7","alert":97,"severity":"critical","sourceState":"open","manifest":"package-lock.json","package":"vite","vulnerableRange":">= 7.0.0, < 7.3.8","base":[{"path":"node_modules/vite","version":"7.3.7","affected":true}],"candidate":[{"path":"node_modules/vite","version":"7.3.8","affected":false}],"result":"outside_vulnerable_range"}
   ]
 }
